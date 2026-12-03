@@ -84,7 +84,7 @@ object DeviceProfiles {
             }
             profile?.bassDb?.let { add(if (it <= 0f) "bass off" else "bass +${it.toInt()}") }
             profile?.genreStrength?.let { add("strength ${Math.round(GenreStrength.normalise(it) * 100)}%") }
-            if (choice == DeviceChoice.NotHeadphones) add("no correction")
+            if (choice == DeviceChoice.NotHeadphones || choice == DeviceChoice.NoCorrection) add("no correction")
         }
         return if (parts.isEmpty()) "Same as default" else parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }

@@ -6,6 +6,23 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+class CorrectionRulesTest {
+    @Test fun speakerIsSuppressed() =
+        assertTrue(CorrectionRules.isSuppressed(true, AudioOutputKind.SPEAKER, null))
+    @Test fun notHeadphonesIsSuppressed() =
+        assertTrue(CorrectionRules.isSuppressed(true, AudioOutputKind.BLUETOOTH, DeviceChoice.NotHeadphones))
+    @Test fun noCorrectionIsNotSuppressed() =
+        assertFalse(CorrectionRules.isSuppressed(true, AudioOutputKind.BLUETOOTH, DeviceChoice.NoCorrection))
+    @Test fun autoDetectOffIsNotSuppressed() {
+        assertFalse(CorrectionRules.isSuppressed(false, AudioOutputKind.SPEAKER, null))
+        assertFalse(CorrectionRules.isSuppressed(false, AudioOutputKind.BLUETOOTH, DeviceChoice.NotHeadphones))
+    }
+    @Test fun noOutputYetIsNotSuppressed() =
+        assertFalse(CorrectionRules.isSuppressed(true, null, null))
+    @Test fun otherHeadphonesAreNotSuppressed() =
+        assertFalse(CorrectionRules.isSuppressed(true, AudioOutputKind.WIRED, DeviceChoice.Dataset("X")))
+}
+
 class DeviceProfilesTest {
     private val global = GlobalSound(autoGenre = true, bassDb = 3f, genreStrength = 0.8f)
     private val bt = AudioOutputKind.BLUETOOTH

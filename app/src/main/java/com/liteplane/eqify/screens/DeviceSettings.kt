@@ -291,6 +291,7 @@ private fun correctionValue(row: DeviceRow): String = when {
         is DeviceChoice.Dataset -> ch.name
         is DeviceChoice.Custom -> "Imported correction"
         DeviceChoice.NotHeadphones -> "None (not headphones)"
+        DeviceChoice.NoCorrection -> "Off"
         null -> "Default (your current selection)"
     }
 }

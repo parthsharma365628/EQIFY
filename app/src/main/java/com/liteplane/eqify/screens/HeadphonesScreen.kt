@@ -174,6 +174,13 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Use the EQ with no headphone correction, and remember that for the connected device. */
+    fun selectNoCorrection() {
+        pendingDatasetSelection = false // so "Done" doesn't put a dataset back
+        viewModelScope.launch { repository.selectNoCorrection() }
+        HeadphoneDetector.rememberForCurrentOutput(DeviceChoice.NoCorrection)
+    }
+
     fun renameCustomProfile(id: String, name: String) {
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { customProfilesRepository.rename(id, name) } }
@@ -437,7 +444,22 @@ fun HeadphonesScreen(
                     MyDevicesSection(devices, onOpen = { openDeviceKey = it.key })
                 }
                 item(key = "selected") {
-                    SelectedHeadphoneCard(localSelectedHeadphone, correctionStatus, correctionGains.toList())
+                    SelectedHeadphoneCard(
+                        if (selection == HeadphoneCorrectionSelection.None) "No correction" else localSelectedHeadphone,
+                        correctionStatus, correctionGains.toList())
+                }
+                item(key = "noCorrection") {
+                    val noneSelected = selection == HeadphoneCorrectionSelection.None
+                    Surface(shape = EqifyShapes.medium, color = if (noneSelected) c.accentContainer else c.surfaceRaised,
+                        modifier = Modifier.fillMaxWidth()) {
+                        SettingRow(
+                            title = "No correction",
+                            subtitle = "Use the EQ without a headphone correction.",
+                            icon = if (noneSelected) EqIcons.CheckCircle else EqIcons.Headphones,
+                            onClick = { vm.selectNoCorrection() },
+                            modifier = Modifier.semantics { selected = noneSelected }
+                        )
+                    }
                 }
                 item(key = "add") {
                     AddCorrectionButton(

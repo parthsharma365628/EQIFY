@@ -81,7 +81,7 @@ object HeadphoneDetector {
         appContext = context.applicationContext
         scope.launch {
             combine(_output, repository.deviceChoices, repository.headphoneAutoDetect) { out, choices, auto ->
-                auto && out != null && (out.kind == AudioOutputKind.SPEAKER || choices[out.key] == DeviceChoice.NotHeadphones)
+                CorrectionRules.isSuppressed(auto, out?.kind, out?.let { choices[it.key] })
             }.collect { _correctionSuppressed.value = it }
         }
 
@@ -149,6 +149,7 @@ object HeadphoneDetector {
                 repository.setDeviceChoice(out.key, null)
             }
             DeviceChoice.NotHeadphones -> return // correctionSuppressed handles it
+            DeviceChoice.NoCorrection -> { repository.selectNoCorrection(); return } // headphones, so not suppressed
             null -> Unit
         }
 
@@ -210,6 +211,15 @@ object HeadphoneDetector {
     fun markNotHeadphones(output: Output) {
         _prompt.value = null
         scope.launch { repository.setDeviceChoice(output.key, DeviceChoice.NotHeadphones) }
+    }
+
+    /** These are headphones, but use no correction: turn it off now and remember that for this device. */
+    fun useNoCorrection(output: Output) {
+        _prompt.value = null
+        scope.launch {
+            repository.selectNoCorrection()
+            repository.setDeviceChoice(output.key, DeviceChoice.NoCorrection)
+        }
     }
 
     /**

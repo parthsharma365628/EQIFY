@@ -12,6 +12,8 @@ sealed interface DeviceChoice {
     data class Custom(val profileId: String) : DeviceChoice
     /** "Not headphones" (car, speaker…): use no headphone correction on this device. */
     data object NotHeadphones : DeviceChoice
+    /** These are headphones, but apply no correction. Still counts as headphones (safe listening, Orbit). */
+    data object NoCorrection : DeviceChoice
 }
 
 object DeviceHeadphoneMemory {
@@ -32,6 +34,7 @@ object DeviceHeadphoneMemory {
                 is DeviceChoice.Dataset -> "dataset:" + v.name
                 is DeviceChoice.Custom -> "custom:" + v.profileId
                 DeviceChoice.NotHeadphones -> "none"
+                DeviceChoice.NoCorrection -> "off"
             }
         )
     }
@@ -48,6 +51,7 @@ object DeviceHeadphoneMemory {
             val value = dec(parts[1]) ?: return@mapNotNull null
             val choice = when {
                 value == "none" -> DeviceChoice.NotHeadphones
+                value == "off" -> DeviceChoice.NoCorrection
                 value.startsWith("dataset:") && value.length > 8 -> DeviceChoice.Dataset(value.removePrefix("dataset:"))
                 value.startsWith("custom:") && value.length > 7 -> DeviceChoice.Custom(value.removePrefix("custom:"))
                 else -> null

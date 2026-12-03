@@ -26,6 +26,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 | Genre strength | 0.2 | **Emulator-checked** (slider, 2026-11-27) | Scales only automatic genre EQ, globally or per device. The audible effect still needs a phone. |
 | AutoEQ headphone correction (6,000+ profiles) | 0.1 | Device-validated | Static JSON on GitHub Pages; catalog cached, profiles downloaded on demand. |
 | Headphone detection (Bluetooth, USB-C, wired) | 0.1 | Built | Remembers the choice per device; no correction on the speaker or "Not headphones" devices. |
+| "No correction" choice for headphones | 0.5.1 | Built | Headphones screen row, Home auto-pick banner action and "Off" in the device sheet. Remembered per device as `NoCorrection`. Still counts as headphones for safe listening and Orbit. Not yet device-tested. |
 | Custom correction import: GraphicEQ | 0.1 | Built | File or pasted autoeq.app table. |
 | Custom correction import: ParametricEQ | 0.5 | Built | AutoEQ `ParametricEQ.txt`; RBJ biquads; each band takes the mean response over its frequency span. Preamp ignored (protection handles headroom). |
 | Manual 8-band EQ, presets, A/B bypass | 0.1 | Device-validated | |

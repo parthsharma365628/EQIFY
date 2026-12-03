@@ -459,3 +459,9 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - Do not commit `.idea` state, `local.properties`, build outputs, `.env` files, secrets, `node_modules`, or the large AutoEQ dataset.
 - Keep backend URLs and secrets configurable rather than embedding a developer's LAN address or credentials.
 - Update this file when a structural invariant or major workflow changes; avoid filling it with transient task status.
+
+## NoCorrection vs NotHeadphones
+
+- DeviceChoice.NotHeadphones means the output is not headphones. Correction is suppressed, and safe listening and Orbit skip it.
+- DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
+- The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.

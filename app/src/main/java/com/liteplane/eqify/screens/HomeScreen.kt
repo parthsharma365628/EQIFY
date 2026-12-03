@@ -238,6 +238,7 @@ private fun DetectionBanner(prompt: HeadphoneDetector.Prompt, onChoose: () -> Un
             when (prompt) {
                 is HeadphoneDetector.Prompt.AutoSelected -> {
                     TextAction("Undo", { HeadphoneDetector.undo(prompt) })
+                    TextAction("No correction", { HeadphoneDetector.useNoCorrection(prompt.output) })
                     TextAction("Choose another", onChoose)
                 }
                 is HeadphoneDetector.Prompt.Suggest -> {
