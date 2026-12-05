@@ -60,6 +60,10 @@ interface GenreHistoryDao {
     @Query("SELECT * FROM genre_correction")
     fun corrections(): Flow<List<GenreCorrection>>
 
+    // shortcut: full table read per track, index on cleaned artist if fixes pass ~1000
+    @Query("SELECT * FROM genre_correction")
+    suspend fun allCorrections(): List<GenreCorrection>
+
     @Query("SELECT * FROM genre_observation WHERE observedAtEpochMillis BETWEEN :from AND :to ORDER BY observedAtEpochMillis DESC, id DESC")
     fun observations(from: Long, to: Long): Flow<List<GenreObservation>>
 
@@ -153,6 +157,9 @@ class GenreHistoryRepository(context: Context) {
         val key = TrackIdentity.of(title, artist)
         return if (key.valid) dao.correction(key.title, key.artist) else null
     }
+
+    /** The genre your fixes for this artist agree on (FEATURES_BATCH8_PLAN.md), or null. */
+    suspend fun learnedGenre(artist: String): String? = ArtistLearning.genreFor(artist, dao.allCorrections())
 
     suspend fun setCorrection(title: String, artist: String, genre: String?) {
         val key = TrackIdentity.of(title, artist)

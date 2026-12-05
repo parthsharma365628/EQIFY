@@ -119,13 +119,20 @@ class GenreCoordinator(
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { Log.w("GenreCoordinator", "Correction lookup failed", e); null }
         if (!current()) return
-        val resolved = if (correction != null) {
-            GenreUiState.Detected(correction.correctedGenre, "Manual correction", "User selected")
-        } else {
-            // Spoken audio is decided on the phone: no Last.fm or iTunes lookup for it.
-            val keyword = LocalGenreDetector.match(obs.title, cleanArtist(obs.artist))
-            SpokenAudio.classify(obs.facts, keyword)?.let { GenreUiState.Detected("Podcast", it.label, it.confidence) }
-                ?: resolve(obs.title, obs.artist, lookup.options.lastFmKey, ::publish)
+        // Two or more agreeing fixes for this artist beat any guess (FEATURES_BATCH8_PLAN.md).
+        val learned = if (correction != null) null else try { history.learnedGenre(obs.artist) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { Log.w("GenreCoordinator", "Artist learning failed", e); null }
+        if (!current()) return
+        val resolved = when {
+            correction != null -> GenreUiState.Detected(correction.correctedGenre, "Manual correction", "User selected")
+            learned != null -> GenreUiState.Detected(learned, "Learned from your fixes", "High")
+            else -> {
+                // Spoken audio is decided on the phone: no Last.fm or iTunes lookup for it.
+                val keyword = LocalGenreDetector.match(obs.title, ArtistLearning.clean(obs.artist))
+                SpokenAudio.classify(obs.facts, keyword)?.let { GenreUiState.Detected("Podcast", it.label, it.confidence) }
+                    ?: resolve(obs.title, obs.artist, lookup.options.lastFmKey, ::publish)
+            }
         }
         if (!current()) return
         publish(resolved)
@@ -144,13 +151,11 @@ class GenreCoordinator(
         }
     }
 
-    private fun cleanArtist(artist: String) = artist.substringBefore("•").substringBefore("·").trim()
-
     private suspend fun resolve(
         track: String, artist: String, lastFmApiKey: String,
         publish: (GenreUiState.Detected) -> Unit
     ): GenreUiState.Detected {
-        val cleanArtist = cleanArtist(artist)
+        val cleanArtist = ArtistLearning.clean(artist)
         val localMatch = LocalGenreDetector.match(track, cleanArtist)
         val local = GenreUiState.Detected(localMatch ?: LocalGenreDetector.DEFAULT_GENRE, "Offline", "Low", true)
         // Show an instant guess only when a keyword actually matched. A bare default
