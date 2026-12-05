@@ -22,6 +22,8 @@ EQify is an equalizer. It works on your phone and has no accounts. This page say
 
 Crash reports contain the device model, Android and app version, and technical details of the error. Before sending, EQify removes song titles, artists, headphone names and API keys from them. Screenshots and screen layouts are never attached.
 
+Podcasts and audiobooks EQify recognises are never looked up online.
+
 These services have their own privacy policies: Apple, Last.fm, GitHub and Sentry.
 
 ## What is stored on your phone only

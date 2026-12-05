@@ -19,6 +19,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Podcast and audiobook detection | 0.5.3 | Built | `SpokenAudio.kt`: podcast apps (Pocket Casts, AntennaPod, Podcast Addict, Castbox, Audible), playback speed, or a 30+ minute track with no music keyword. Uses the existing Podcast curve; skips Last.fm and iTunes. Speed and length read from the media session once per track. **Not device-tested; build and tests not run (no JDK on this machine at the time).** |
 | Automatic genre detection | 0.1 | Device-validated (earlier path); **app-scoped coordinator emulator-checked** (2026-11-27, 0.5.0-beta debug, after the package rename) | Chain: user correction → local detector → optional Last.fm → iTunes. The Node backend step is **off in release builds** (no `https` URL configured). |
 | Genre source and confidence display | 0.1 | Built | Heuristic confidence, not a probability. |
 | Genre correction, recent tracks | 0.1 | Built | Room-backed; corrections can point at the user's own presets. |

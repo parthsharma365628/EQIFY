@@ -112,7 +112,7 @@ object LocalGenreDetector {
         ), "Ambient"),
 
         Rule(listOf(
-            "podcast", "audiobook", "spoken word", "comedy", "talk"
+            "podcast", "audiobook", "spoken word", "comedy"
         ), "Podcast"),
 
         // Pop is last — broad catch-all for anything that contains "pop"

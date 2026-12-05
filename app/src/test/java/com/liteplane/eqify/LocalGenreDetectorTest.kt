@@ -19,6 +19,12 @@ class LocalGenreDetectorTest {
         assertEquals("K-Pop", LocalGenreDetector.match("LOVE DIVE", "IVE"))
     }
 
+    @Test fun aSongCalledTalkIsNotAPodcast() {
+        assertNull(LocalGenreDetector.match("Talk", "Some Artist"))
+        assertEquals("R&B", LocalGenreDetector.match("Talk", "Khalid"))
+        assertEquals("Podcast", LocalGenreDetector.match("My Podcast Ep 3", "Some Host"))
+    }
+
     @Test fun punctuationCountsAsAWordBoundary() {
         assertEquals("Rock", LocalGenreDetector.match("Thunderstruck", "AC/DC"))
         assertEquals("Hip-Hop", LocalGenreDetector.match("Praise the Lord", "A\$AP Rocky"))

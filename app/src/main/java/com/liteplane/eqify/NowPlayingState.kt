@@ -15,7 +15,8 @@ object NowPlayingState {
 
     data class TrackObservation(
         val id: Long, val title: String, val artist: String,
-        val observedAtEpochMillis: Long
+        val observedAtEpochMillis: Long,
+        val facts: PlaybackFacts = PlaybackFacts()
     )
     private var nextObservationId = 0L
     private val _observation = MutableStateFlow<TrackObservation?>(null)
@@ -60,7 +61,7 @@ object NowPlayingState {
      * Called by [MediaListenerService] when a new track notification arrives.
      * Resets the genre so [EqProcessingService] knows to wait for the new one.
      */
-    fun updateSong(newTrack: String, newArtist: String) {
+    fun updateSong(newTrack: String, newArtist: String, facts: PlaybackFacts = PlaybackFacts()) {
         val changed = newTrack != _track.value || newArtist != _artist.value
         if (changed) {
             EqState.clearManualOverride()
@@ -70,7 +71,7 @@ object NowPlayingState {
         }
         // MediaListenerService deduplicates posted notifications. A newly
         // accepted occurrence may have the same metadata after listener restart.
-        _observation.value = TrackObservation(++nextObservationId, newTrack, newArtist, System.currentTimeMillis())
+        _observation.value = TrackObservation(++nextObservationId, newTrack, newArtist, System.currentTimeMillis(), facts)
     }
 
     /**

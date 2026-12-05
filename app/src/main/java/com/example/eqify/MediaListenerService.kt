@@ -6,6 +6,10 @@ package com.example.eqify
 import com.liteplane.eqify.*
 
 import android.app.Notification
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSession
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -38,7 +42,7 @@ class MediaListenerService : NotificationListenerService() {
             "com.google.android.apps.youtube.music",
             "com.google.android.youtube",
             "com.apple.android.music"
-        )
+        ) + SpokenAudio.PODCAST_APPS
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -95,8 +99,28 @@ class MediaListenerService : NotificationListenerService() {
         lastTrack  = trackName
         lastArtist = artistName
 
-        Log.d(TAG, "Now playing: '$trackName' by '$artistName' (${sbn.packageName})")
-        NowPlayingState.updateSong(trackName, artistName)
+        // shortcut: speed read at track start only; re-check on PlaybackState change if users ask
+        val facts = readFacts(sbn)
+        Log.d(TAG, "Now playing: '$trackName' by '$artistName' (${sbn.packageName}), " +
+            "speed=${facts.speed} duration=${facts.durationMs}")
+        NowPlayingState.updateSong(trackName, artistName, facts)
+    }
+
+    /** Duration and playback speed from the app's media session. Never lets a bad session stop detection. */
+    private fun readFacts(sbn: StatusBarNotification): PlaybackFacts {
+        val extras = sbn.notification.extras
+        val controller = runCatching {
+            @Suppress("DEPRECATION")
+            val token = if (Build.VERSION.SDK_INT >= 33)
+                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+            else extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+            token?.let { MediaController(this, it) }
+        }.getOrNull()
+        val duration = runCatching {
+            controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
+        }.getOrNull()
+        val speed = runCatching { controller?.playbackState?.playbackSpeed?.takeIf { it > 0f } }.getOrNull()
+        return PlaybackFacts(sbn.packageName, speed, duration)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
