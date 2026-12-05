@@ -69,6 +69,7 @@ fun SettingsScreen(
     var showAutomationHelp by remember { mutableStateOf(false) }
     val balance by vm.balance.collectAsState(initial = 0f)
     val haptics by vm.haptics.collectAsState(initial = true)
+    val miniSpectrum by vm.miniSpectrum.collectAsState(initial = true)
     val deviceVolumeMemory by vm.deviceVolumeMemory.collectAsState(initial = false)
     val safeListeningEnabled by vm.safeListeningEnabled.collectAsState(initial = true)
     val safeListeningMode by vm.safeListeningMode.collectAsState(initial = SafeListening.Mode.ADULT)
@@ -257,6 +258,14 @@ fun SettingsScreen(
                     onAccent = vm::setThemeAccent,
                     onDynamic = vm::setDynamicColor,
                     onPureBlack = vm::setPureBlack
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "Mini spectrum on Home",
+                    subtitle = "A small live spectrum in the top bar. Tap it for the full view",
+                    checked = miniSpectrum,
+                    onCheckedChange = vm::setMiniSpectrum,
+                    icon = EqIcons.GraphicEq
                 )
             }
 

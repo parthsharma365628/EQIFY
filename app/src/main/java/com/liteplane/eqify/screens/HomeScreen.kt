@@ -76,6 +76,7 @@ fun HomeScreen(
     val changes by viewModel.changes.collectAsState()
     val safeListeningEnabled by viewModel.safeListeningEnabled.collectAsState(initial = false)
     val listeningDose by viewModel.listeningDose.collectAsState(initial = emptyMap())
+    val miniSpectrum by viewModel.miniSpectrum.collectAsState(initial = true)
     val weeklyDose = SafeListening.weekly(listeningDose, java.time.LocalDate.now())
     var showMix by remember { mutableStateOf(false) }
     var correctionTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -128,7 +129,9 @@ fun HomeScreen(
         // hairline dividers; everything else sits in the screen gutter.
         val gutter = Modifier.padding(horizontal = EqSpacing.screen)
         TopBar(onSettingsClick = onNavigateToSettings, onSleepClick = { showSleep = true },
-            sleepActive = sleepState != SleepTimer.State.Off, modifier = gutter)
+            sleepActive = sleepState != SleepTimer.State.Off,
+            showSpectrum = miniSpectrum, spectrumPaused = showSpectrum,
+            onSpectrumClick = { showSpectrum = true }, modifier = gutter)
 
         detectionPrompt?.let { prompt ->
             DetectionBanner(prompt, onChoose = {
@@ -198,10 +201,6 @@ fun HomeScreen(
         }
 
         Column(Modifier.fillMaxWidth()) {
-            SettingRow(title = "Live spectrum", subtitle = "See the frequencies of what's playing",
-                icon = EqIcons.GraphicEq, onClick = { showSpectrum = true },
-                trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) })
-            HorizontalDivider(color = EqifyTheme.colors.outline, modifier = Modifier.padding(start = 56.dp))
             SettingRow(title = "What changed",
                 subtitle = changes.firstOrNull()?.text ?: "Automatic changes EQify made",
                 icon = EqIcons.Refresh, onClick = { showChanges = true },
@@ -260,6 +259,7 @@ private fun DetectionBanner(prompt: HeadphoneDetector.Prompt, onChoose: () -> Un
 
 @Composable
 private fun TopBar(onSettingsClick: () -> Unit, onSleepClick: () -> Unit, sleepActive: Boolean,
+                   showSpectrum: Boolean, spectrumPaused: Boolean, onSpectrumClick: () -> Unit,
                    modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().padding(top = EqSpacing.m),
@@ -267,6 +267,7 @@ private fun TopBar(onSettingsClick: () -> Unit, onSleepClick: () -> Unit, sleepA
     ) {
         Text("EQify", style = MaterialTheme.typography.headlineSmall, color = EqifyTheme.colors.textPrimary,
             modifier = Modifier.weight(1f))
+        if (showSpectrum) MiniSpectrum(paused = spectrumPaused, onClick = onSpectrumClick)
         IconAction(EqIcons.Bedtime, if (sleepActive) "Sleep timer, running" else "Sleep timer", onSleepClick,
             tint = if (sleepActive) EqifyTheme.colors.accent else EqifyTheme.colors.textMuted)
         IconAction(EqIcons.Settings, "Settings", onSettingsClick)

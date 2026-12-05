@@ -270,6 +270,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // ── Batch 4 (FEATURES_BATCH4_PLAN.md) ─────────────────────────────
     val balance = repository.balance
     val haptics = repository.haptics
+    val miniSpectrum = repository.miniSpectrum
     val deviceVolumeMemory = repository.deviceVolumeMemory
     val safeListeningEnabled = repository.safeListeningEnabled
     val safeListeningMode = repository.safeListeningMode
@@ -277,6 +278,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val limiterStatusForBalance = EqEngine.limiterDiagnosticStatus
     fun setBalance(value: Float) { viewModelScope.launch { repository.setBalance(value) } }
     fun setHaptics(enabled: Boolean) { viewModelScope.launch { repository.setHaptics(enabled) } }
+    fun setMiniSpectrum(enabled: Boolean) { viewModelScope.launch { repository.setMiniSpectrum(enabled) } }
     fun setDeviceVolumeMemory(enabled: Boolean) { viewModelScope.launch { repository.setDeviceVolumeMemory(enabled) } }
     fun setSafeListeningEnabled(enabled: Boolean) { viewModelScope.launch { repository.setSafeListeningEnabled(enabled) } }
     fun setSafeListeningMode(mode: SafeListening.Mode) { viewModelScope.launch { repository.setSafeListeningMode(mode) } }

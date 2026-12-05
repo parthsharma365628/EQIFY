@@ -42,7 +42,7 @@ EQIFY/
 │     │  ├─ EqProfileManager.kt, UserPreferencesRepository.kt, GenreCurveOverrides.kt, GenreStrength.kt
 │     │  ├─ DeviceProfiles.kt, DeviceSoundCoordinator.kt, SoundLayers.kt
 │     │  ├─ VolumeBass.kt, VolumeFeatures.kt (cap, loudness), SleepTimer.kt (+ automation commands)
-│     │  ├─ Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
+│     │  ├─ SpectrumSource.kt, Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
 │     │  ├─ Batch4Android.kt (status hub, safe-listening alerts, Bass and Sleep tiles)
 │     │  ├─ BackupCodec.kt, NotificationControls.kt, ExternalControls.kt (shortcuts, Tasker)
 │     │  ├─ EqifyWidget.kt, WearBridge.kt, UpdateChecker.kt, ListeningStats.kt
@@ -421,7 +421,7 @@ and static Pages models.
   - "Dialogue" is a built-in, but not a genre (kept out of `correctionGenres`).
   - Backups rename presets that now have reserved names.
   - `favorite_presets` follows renames and deletes inside the repository.
-- **Spectrum:** `Visualizer(0)` with `RECORD_AUDIO`, only while `SpectrumSheet` is open.
+- **Spectrum:** `SpectrumSource` is the only owner of the `Visualizer` (a mutex means never two). It tries the EQ's session (`EqEngine.sessionId`, read-only) first, then session 0, and logs which. Needs `RECORD_AUDIO`, asked only on the user's tap. The Home `MiniSpectrum` pill runs only while Home is resumed and the sheet is closed; the sheet draws the EQ curve from `EqState.activeBandGains` and never writes gains.
 - **Wear:** the `:wear` module (`WearMainActivity`, `WearProtocol`).
   - The phone side is `WearBridge` and `WearCommandService`.
   - Commands act only while the EQ service runs.

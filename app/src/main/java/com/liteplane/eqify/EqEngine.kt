@@ -36,7 +36,11 @@ object EqEngine {
         private set
 
     private var dynamicsProcessor: DynamicsProcessing? = null
+    // Read-only copy of the session the EQ is on, for the spectrum (FEATURES_BATCH6_PLAN.md).
+    private val _sessionId = MutableStateFlow(0)
+    val sessionId = _sessionId.asStateFlow()
     private var currentSessionId = 0
+        set(value) { field = value; _sessionId.value = value }
     private var attachmentEpoch = 0L
     private var currentGains = FloatArray(8)
     private var appliedLevels: IntArray? = null

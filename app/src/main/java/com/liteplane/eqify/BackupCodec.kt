@@ -61,6 +61,7 @@ object BackupCodec {
         "volume_cap_level" to Type.FLOAT,
         "balance" to Type.FLOAT,
         "haptics" to Type.BOOLEAN,
+        "mini_spectrum" to Type.BOOLEAN,
         "safe_listening_enabled" to Type.BOOLEAN,
         "safe_listening_mode" to Type.STRING,
         "device_volume_memory" to Type.BOOLEAN,

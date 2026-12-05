@@ -78,6 +78,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     // Batch 4 (FEATURES_BATCH4_PLAN.md S6, L)
     val changes = ChangeLog.entries
     val safeListeningEnabled = repository.safeListeningEnabled
+    val miniSpectrum = repository.miniSpectrum
     val listeningDose = repository.listeningDose
 
     fun playTestTone(tone: TestTone) {

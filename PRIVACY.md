@@ -28,7 +28,7 @@ These services have their own privacy policies: Apple, Last.fm, GitHub and Sentr
 
 Your presets, favourites and customised genre curves, settings, device settings and volumes, genre corrections, recent tracks, the weekly genre mix and your safe-listening estimate. EQify also keeps imported GraphicEQ and ParametricEQ corrections and downloaded headphone corrections there. The "What changed" list is kept in memory only and is gone when EQify stops. You can clear these in **Settings → Data & privacy**, or remove all of them by uninstalling the app.
 
-**Live spectrum.** When you open Home → Live spectrum, EQify asks for the "Record audio" permission. Android requires it to read an app's own audio output. EQify reads only what is playing, only while that screen is open. It never uses the microphone, and never saves or sends audio.
+**Live spectrum.** When you tap the small spectrum at the top of Home, EQify asks for the "Record audio" permission. Android requires it to read an app's own audio output. EQify reads only what is playing, only while the Home screen or the spectrum view is open. It never uses the microphone, and never saves or sends audio.
 
 **Safe listening.** EQify estimates your weekly listening from your volume level, on the phone only. The estimate is not included in backups and never leaves the phone.
 

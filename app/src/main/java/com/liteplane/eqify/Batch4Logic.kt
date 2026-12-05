@@ -297,17 +297,21 @@ object ParametricEqImporter {
     fun convert(text: String): Result = toBands(parse(text))
 }
 
-/** A: FFT bytes from Visualizer → 32 log-spaced bars, 0..1. */
+/** FFT bytes from Visualizer → log-spaced bars, 0..1 (FEATURES_BATCH4_PLAN.md A, BATCH6_PLAN.md A/B). */
 object SpectrumBars {
     const val BARS = 32
+    /** The small Home pill (FEATURES_BATCH6_PLAN.md B). */
+    const val MINI_BARS = 12
     private const val MIN_HZ = 30.0
     private const val MAX_HZ = 16_000.0
-    private const val FLOOR_DB = -70.0
+    /** -50 dB to 0 dB: a 6 dB EQ change moves a bar by about 12% of its height. */
+    private const val FLOOR_DB = -50.0
+    private const val CURVE_LIMIT_DB = 12f
 
     /** [fft] is Visualizer.getFft output (re/im byte pairs); [samplingRateMilliHz] from the Visualizer. */
-    fun fromFft(fft: ByteArray, samplingRateMilliHz: Int): FloatArray {
+    fun fromFft(fft: ByteArray, samplingRateMilliHz: Int, bars: Int = BARS): FloatArray {
         val n = fft.size / 2
-        if (n < 2 || samplingRateMilliHz <= 0) return FloatArray(BARS)
+        if (n < 2 || samplingRateMilliHz <= 0) return FloatArray(bars)
         val nyquist = samplingRateMilliHz / 2000.0
         val mags = DoubleArray(n) { k ->
             when (k) {
@@ -315,9 +319,9 @@ object SpectrumBars {
                 else -> hypot(fft[2 * k].toDouble(), fft[2 * k + 1].toDouble())
             }
         }
-        return FloatArray(BARS) { b ->
-            val f0 = MIN_HZ * (MAX_HZ / MIN_HZ).pow(b.toDouble() / BARS)
-            val f1 = MIN_HZ * (MAX_HZ / MIN_HZ).pow((b + 1).toDouble() / BARS)
+        return FloatArray(bars) { b ->
+            val f0 = MIN_HZ * (MAX_HZ / MIN_HZ).pow(b.toDouble() / bars)
+            val f1 = MIN_HZ * (MAX_HZ / MIN_HZ).pow((b + 1).toDouble() / bars)
             val k0 = (f0 / nyquist * (n - 1)).toInt().coerceIn(1, n - 1)
             val k1 = (f1 / nyquist * (n - 1)).toInt().coerceIn(k0, n - 1)
             val peak = (k0..k1).maxOf { mags[it] }
@@ -328,5 +332,31 @@ object SpectrumBars {
 
     /** Smooth fall and peak hold for display. */
     fun smooth(previous: FloatArray, next: FloatArray, fall: Float = 0.08f): FloatArray =
-        FloatArray(BARS) { i -> maxOf(next.getOrElse(i) { 0f }, previous.getOrElse(i) { 0f } - fall) }
+        FloatArray(next.size) { i -> maxOf(next[i], previous.getOrElse(i) { 0f } - fall) }
+
+    /** Centre frequency of bar [b] on the same log axis [fromFft] uses. */
+    fun barCentreHz(b: Int, bars: Int = BARS): Double = MIN_HZ * (MAX_HZ / MIN_HZ).pow((b + 0.5) / bars)
+
+    /**
+     * The EQ curve (dB, ±12) on the bars' log frequency axis: the 8 band gains,
+     * interpolated in log frequency and held flat beyond the first and last band.
+     */
+    fun curvePoints(gains: FloatArray, bars: Int = BARS): FloatArray {
+        val centres = EqProfileManager.BAND_CENTERS_HZ
+        if (gains.size != centres.size) return FloatArray(bars)
+        return FloatArray(bars) { b ->
+            val f = barCentreHz(b, bars)
+            val hi = centres.indexOfFirst { it >= f }
+            val db = when {
+                hi == 0 -> gains[0]
+                hi < 0 -> gains.last()
+                else -> {
+                    val lo = hi - 1
+                    val t = ((ln(f) - ln(centres[lo].toDouble())) / (ln(centres[hi].toDouble()) - ln(centres[lo].toDouble()))).toFloat()
+                    gains[lo] + (gains[hi] - gains[lo]) * t
+                }
+            }
+            db.coerceIn(-CURVE_LIMIT_DB, CURVE_LIMIT_DB)
+        }
+    }
 }

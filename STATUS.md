@@ -42,7 +42,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 | Per-device sound ("My devices") | 0.2 | Built | Each output can follow genre or use a preset, with its own bass and strength. |
 | Remember volume per device | 0.5 | Built | Off by default; never above the volume limit. |
 | Sound layers graph | 0.2 | Built | Tone, correction, bass and total, with a plain-language summary. |
-| Live spectrum | 0.5 | Built | `Visualizer`; asks for "Record audio" only when opened. Reads EQify's output, never the microphone. |
+| Live spectrum | 0.5 | Built | `Visualizer`; asks for "Record audio" only when you tap it. Reads EQify's output, never the microphone. 0.5.2: bars show the sound as played (-50 dB range) with a line for the EQ curve ("EQ off" when paused or bypassed); a small 12-bar pill in the Home top bar (Settings → Appearance → Mini spectrum on Home, on by default). Reads the EQ's session first, then session 0. Not yet device-tested. |
 | Test sounds | 0.4 | Built | Low/mid/high, left only, right only, 20 Hz–20 kHz sweep. |
 | Haptic slider ticks | 0.5 | Built | |
 

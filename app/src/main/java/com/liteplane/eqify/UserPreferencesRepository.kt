@@ -117,6 +117,7 @@ class UserPreferencesRepository(private val context: Context) {
         val FAVORITE_PRESETS      = stringPreferencesKey("favorite_presets")
         val BALANCE               = floatPreferencesKey("balance")
         val HAPTICS               = booleanPreferencesKey("haptics")
+        val MINI_SPECTRUM         = booleanPreferencesKey("mini_spectrum")
         val SAFE_LISTENING        = booleanPreferencesKey("safe_listening_enabled")
         val SAFE_LISTENING_MODE   = stringPreferencesKey("safe_listening_mode")
         val LISTENING_DOSE        = stringPreferencesKey("listening_dose")
@@ -262,6 +263,8 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setBalance(value: Float) { context.dataStore.edit { it[Keys.BALANCE] = StereoBalance.normalise(value) } }
     val haptics: Flow<Boolean> = pref { it[Keys.HAPTICS] ?: true }
     suspend fun setHaptics(enabled: Boolean) { context.dataStore.edit { it[Keys.HAPTICS] = enabled } }
+    val miniSpectrum: Flow<Boolean> = pref { it[Keys.MINI_SPECTRUM] ?: true }
+    suspend fun setMiniSpectrum(enabled: Boolean) { context.dataStore.edit { it[Keys.MINI_SPECTRUM] = enabled } }
     val safeListeningEnabled: Flow<Boolean> = pref { it[Keys.SAFE_LISTENING] ?: true }
     suspend fun setSafeListeningEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.SAFE_LISTENING] = enabled } }
     val safeListeningMode: Flow<SafeListening.Mode> = pref { SafeListening.Mode.fromStorage(it[Keys.SAFE_LISTENING_MODE]) }

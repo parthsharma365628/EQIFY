@@ -189,6 +189,44 @@ class SpectrumBarsTest {
         assertTrue(bars.all { it in 0f..1f })
     }
 
+    @Test fun sixDbQuieterReadsAboutTwelvePercentLower() {
+        fun bar(mag: Int): Float {
+            val fft = ByteArray(1024); fft[46] = mag.toByte()
+            return SpectrumBars.fromFft(fft, 44_100_000).max()
+        }
+        assertEquals(0.12f, bar(100) - bar(50), 0.01f)
+    }
+
+    @Test fun miniBarCountReturnsTwelveValuesInRange() {
+        val fft = ByteArray(1024); fft[46] = 100
+        val bars = SpectrumBars.fromFft(fft, 44_100_000, SpectrumBars.MINI_BARS)
+        assertEquals(12, bars.size)
+        assertTrue(bars.all { it in 0f..1f })
+    }
+
+    @Test fun flatEqCurveIsAllZeros() {
+        val c = SpectrumBars.curvePoints(FloatArray(8))
+        assertEquals(SpectrumBars.BARS, c.size)
+        assertTrue(c.all { it == 0f })
+    }
+
+    @Test fun bassBoostCurvePeaksLowAndIsFlatAboveOneKilohertz() {
+        val gains = FloatArray(8).also { it[0] = 6f }
+        val c = SpectrumBars.curvePoints(gains)
+        assertEquals(6f, c[0], 1e-4f)
+        assertEquals(c.max(), c[0], 0f)
+        for (b in c.indices) if (SpectrumBars.barCentreHz(b) >= 1_000.0) assertEquals(0f, c[b], 1e-4f)
+    }
+
+    @Test fun curveHasOneValuePerBarAndIsClamped() {
+        assertEquals(12, SpectrumBars.curvePoints(FloatArray(8), 12).size)
+        assertTrue(SpectrumBars.curvePoints(FloatArray(8) { 20f }).all { it == 12f })
+    }
+
+    @Test fun miniSpectrumSettingIsBackedUp() {
+        assertEquals(BackupCodec.Type.BOOLEAN, BackupCodec.SETTINGS["mini_spectrum"])
+    }
+
     @Test fun smoothFallsGradually() {
         val prev = FloatArray(SpectrumBars.BARS) { 1f }
         val next = SpectrumBars.smooth(prev, FloatArray(SpectrumBars.BARS))
