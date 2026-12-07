@@ -246,6 +246,22 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun exportShareToGraphicEq(uri: Uri) {
+        val draft = _shareDraft.value ?: return
+        viewModelScope.launch {
+            _importMessage.value = try {
+                withContext(Dispatchers.IO) {
+                    ProfileShareIo.writeTextFile(getApplication(), uri, GraphicEqExporter.encode(draft.graphicEqGains))
+                }
+                "Saved \"${draft.name}\" as GraphicEQ."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Could not save the file: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
+
     fun toggleFavorite(name: String) {
         viewModelScope.launch { repository.toggleFavoriteHeadphone(name) }
     }
@@ -321,6 +337,9 @@ fun HeadphonesScreen(
     val saveShareFile = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) vm.exportShareToFile(uri) }
+    val saveShareGraphicEq = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> if (uri != null) vm.exportShareToGraphicEq(uri) }
 
     shareDraft?.let { draft ->
         ShareProfileDialog(
@@ -336,7 +355,8 @@ fun HeadphonesScreen(
                 vm.closeShare()
             },
             onSaveFile = { saveShareFile.launch(draft.suggestedFileName) },
-            onDismiss = vm::closeShare
+            onDismiss = vm::closeShare,
+            onSaveGraphicEq = { saveShareGraphicEq.launch(draft.graphicEqFileName) }
         )
     }
 

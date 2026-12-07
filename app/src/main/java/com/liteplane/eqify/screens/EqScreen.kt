@@ -80,8 +80,18 @@ data class ShareDraft(
     val code: String get() = EqProfileCodec.encode(profile)
     /** QR content: a phone camera can open it in EQify; the in-app scanner reads it too. */
     val link: String get() = EqProfileCodec.importLink(code)
-    val suggestedFileName: String
-        get() = name.replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "profile" } + ".eqify.json"
+    private val cleanName: String
+        get() = name.replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "profile" }
+    val suggestedFileName: String get() = "$cleanName.eqify.json"
+
+    /** What the sheet shows, summed like the EQ does (no loudness, level match or protection), for GraphicEQ export. */
+    val graphicEqGains: FloatArray
+        get() = EqProfileManager.combineGains(
+            tone.toFloatArray(),
+            (correction.takeIf { includeCorrection || correctionOnly }?.gains ?: emptyList()).toFloatArray(),
+            bass.takeIf { includeBass } ?: 0f
+        )
+    val graphicEqFileName: String get() = "$cleanName GraphicEQ.txt"
 }
 
 /** A decoded profile awaiting the user's confirmation. */
@@ -460,6 +470,22 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun exportShareToGraphicEq(uri: Uri) {
+        val draft = _shareDraft.value ?: return
+        viewModelScope.launch {
+            _shareMessage.value = try {
+                withContext(Dispatchers.IO) {
+                    ProfileShareIo.writeTextFile(getApplication(), uri, GraphicEqExporter.encode(draft.graphicEqGains))
+                }
+                "Saved \"${draft.name}\" as GraphicEQ."
+            } catch (ex: CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
+                "Could not save the file: ${ex.message ?: "unknown error"}"
+            }
+        }
+    }
+
     fun dismissShareMessage() { _shareMessage.value = null }
 
     // ── Sharing: import ───────────────────────────────────────────────
@@ -761,6 +787,9 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val saveFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> if (uri != null) vm.exportShareToFile(uri) }
+    val saveGraphicEqLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> if (uri != null) vm.exportShareToGraphicEq(uri) }
     val openFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.importFromFile(uri) }
@@ -779,7 +808,8 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
                 vm.closeShare()
             },
             onSaveFile = { saveFileLauncher.launch(draft.suggestedFileName) },
-            onDismiss = vm::closeShare
+            onDismiss = vm::closeShare,
+            onSaveGraphicEq = { saveGraphicEqLauncher.launch(draft.graphicEqFileName) }
         )
     }
 
@@ -1360,7 +1390,8 @@ fun ShareProfileDialog(
     onCopy: () -> Unit,
     onShareText: () -> Unit,
     onSaveFile: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSaveGraphicEq: (() -> Unit)? = null
 ) {
     val c = EqifyTheme.colors
     var showQr by remember { mutableStateOf(false) }
@@ -1370,6 +1401,7 @@ fun ShareProfileDialog(
         onDismiss = onDismiss,
         actions = {
             TextAction("Save file", onSaveFile)
+            onSaveGraphicEq?.let { TextAction("Save GraphicEQ", it) }
             TonalButton("Copy", onCopy, icon = EqIcons.Copy)
             PrimaryButton("Share", onShareText, icon = EqIcons.Share)
         }
@@ -1390,6 +1422,10 @@ fun ShareProfileDialog(
                 detail = corr.name + if (corr.kind == SharedCorrection.Kind.CUSTOM) " (imported)" else ""
             )
         } ?: Text("No headphone correction is loaded, so only the tone is shared.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        if (onSaveGraphicEq != null) Text(
+            "GraphicEQ works in Wavelet, Equalizer APO and other AutoEQ apps. It has EQify's 8 points, so it's close, not exact. " +
+                "If it distorts there, lower that app's preamp.",
             style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         draft.bass?.let { bass ->
             CheckRow(

@@ -15,6 +15,13 @@ object ProfileShareIo {
         } ?: error("Could not open the chosen file.")
     }
 
+    /** Writes plain text (a GraphicEQ line). Call off the main thread. */
+    fun writeTextFile(context: Context, uri: Uri, text: String) {
+        context.contentResolver.openOutputStream(uri, "wt")?.use {
+            it.write(text.toByteArray(Charsets.UTF_8))
+        } ?: error("Could not open the chosen file.")
+    }
+
     /** A chooser for sending the code as text (chat apps, email, notes). */
     fun shareTextChooser(name: String, code: String): Intent {
         val send = Intent(Intent.ACTION_SEND).apply {
