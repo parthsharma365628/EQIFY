@@ -195,15 +195,9 @@ fun DeviceSheet(row: DeviceRow, presets: List<String>, vm: DevicesViewModel, onD
             Choice("Always use a preset", (sound as? DeviceSound.Preset)?.let { "Using ${it.name}" }
                 ?: "Pick one below", sound is DeviceSound.Preset || pickPreset) { pickPreset = true }
             if (sound is DeviceSound.Preset || pickPreset) {
-                val all = EqProfileManager.defaultProfiles.keys.toList() + presets
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(EqSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(EqSpacing.xs),
-                    modifier = Modifier.padding(start = EqSpacing.xl)) {
-                    all.forEach { name ->
-                        PillChip(name, selected = (sound as? DeviceSound.Preset)?.name == name,
-                            onClick = { vm.setSound(row, DeviceSound.Preset(name)) })
-                    }
-                }
+                PresetChips(presets, selected = (sound as? DeviceSound.Preset)?.name,
+                    onPick = { vm.setSound(row, DeviceSound.Preset(it)) },
+                    modifier = Modifier.padding(start = EqSpacing.xl))
             }
         }
 
@@ -246,6 +240,19 @@ fun DeviceSheet(row: DeviceRow, presets: List<String>, vm: DevicesViewModel, onD
                     )
                 }
             }
+        }
+    }
+}
+
+/** Built-in and your own presets as chips. Shared by the device sheet and Sound per app. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PresetChips(customPresets: List<String>, selected: String?, onPick: (String) -> Unit,
+                         modifier: Modifier = Modifier) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(EqSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(EqSpacing.xs), modifier = modifier) {
+        (EqProfileManager.defaultProfiles.keys.toList() + customPresets).forEach { name ->
+            PillChip(name, selected = selected == name, onClick = { onPick(name) })
         }
     }
 }

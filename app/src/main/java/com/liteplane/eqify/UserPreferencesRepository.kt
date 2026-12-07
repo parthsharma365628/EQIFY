@@ -103,6 +103,7 @@ class UserPreferencesRepository(private val context: Context) {
         val GENRE_OVERRIDES       = stringPreferencesKey("genre_curve_overrides")
         val GENRE_STRENGTH        = floatPreferencesKey("genre_strength")
         val DEVICE_PROFILES       = stringPreferencesKey("device_profiles")
+        val APP_PRESETS           = stringPreferencesKey("app_presets")
         val UPDATE_AUTO_CHECK     = booleanPreferencesKey("update_auto_check")
         val UPDATE_LAST_CHECK     = longPreferencesKey("update_last_check")
         val UPDATE_LATEST_TAG     = stringPreferencesKey("update_latest_tag")
@@ -363,11 +364,29 @@ class UserPreferencesRepository(private val context: Context) {
         setDeviceChoice(key, null)
     }
 
-    suspend fun renamePresetInDeviceProfiles(from: String, to: String) =
+    suspend fun renamePresetInDeviceProfiles(from: String, to: String) {
         editDeviceProfiles { DeviceProfiles.renamePreset(it, from, to) }
+        editAppPresets { AppSound.renamePreset(it, from, to) }
+    }
 
-    suspend fun removePresetFromDeviceProfiles(name: String) =
+    suspend fun removePresetFromDeviceProfiles(name: String) {
         editDeviceProfiles { DeviceProfiles.removePreset(it, name) }
+        editAppPresets { AppSound.removePreset(it, name) }
+    }
+
+    /** Playing app package → the preset it always uses (FEATURES_BATCH9_PLAN.md). */
+    val appPresets: Flow<Map<String, String>> = pref { AppSound.decode(it[Keys.APP_PRESETS]) }
+
+    private suspend fun editAppPresets(transform: (Map<String, String>) -> Map<String, String>) {
+        context.dataStore.edit { prefs ->
+            val next = transform(AppSound.decode(prefs[Keys.APP_PRESETS]))
+            if (next.isEmpty()) prefs.remove(Keys.APP_PRESETS) else prefs[Keys.APP_PRESETS] = AppSound.encode(next)
+        }
+    }
+
+    /** Sets (or, with null, clears) the preset one app always uses. */
+    suspend fun setAppPreset(packageName: String, preset: String?) =
+        editAppPresets { if (preset == null) it - packageName else it + (packageName to preset) }
 
     val deviceChoices: Flow<Map<String, DeviceChoice>> = pref { prefs ->
         DeviceHeadphoneMemory.decode(prefs[Keys.DEVICE_CHOICES])
@@ -641,7 +660,8 @@ class UserPreferencesRepository(private val context: Context) {
             deviceProfiles = DeviceProfiles.decode(prefs[Keys.DEVICE_PROFILES]),
             deviceChoices = DeviceHeadphoneMemory.decode(prefs[Keys.DEVICE_CHOICES]),
             favoriteHeadphones = CustomPresetNameCodec.decode(prefs[Keys.FAVORITE_HEADPHONES] ?: ""),
-            favoritePresets = CustomPresetNameCodec.decode(prefs[Keys.FAVORITE_PRESETS] ?: "")
+            favoritePresets = CustomPresetNameCodec.decode(prefs[Keys.FAVORITE_PRESETS] ?: ""),
+            appPresets = AppSound.decode(prefs[Keys.APP_PRESETS])
         )
     }
 
@@ -676,6 +696,8 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.DEVICE_CHOICES] = DeviceHeadphoneMemory.encode(data.deviceChoices)
             prefs[Keys.FAVORITE_HEADPHONES] = CustomPresetNameCodec.encode(data.favoriteHeadphones)
             prefs[Keys.FAVORITE_PRESETS] = CustomPresetNameCodec.encode(data.favoritePresets)
+            if (data.appPresets.isEmpty()) prefs.remove(Keys.APP_PRESETS)
+            else prefs[Keys.APP_PRESETS] = AppSound.encode(data.appPresets)
         }
     }
 }

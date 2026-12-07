@@ -349,6 +349,7 @@ and static Pages models.
   - Scales only the automatic genre tone in `EqProcessingService`, never manual presets, a device preset, correction or bass.
   - `EqState.activeToneGains` stays the unscaled curve; only the output is scaled.
 - **Sound layers:** `SoundLayers.kt` (pure layers and plain-language summary) and `ui/components/LayeredCurve.kt`. Used on the Headphones card, in EQ overflow → Show sound layers, and in the device sheet.
+- **Sound per app (0.5.5):** `AppSound.kt`. Precedence: manual change, then the device preset, then the app preset, then genre. `AppSound.fixedPreset` feeds the same `fixedPreset` slot in `EqProcessingService` (renamed from `devicePreset` inside that file only; `EffectiveSound.devicePreset` keeps its name). `AppSound.APPS` is the one package list the listener uses. Stored as `app_presets` (`v1:` codec), backed up as the `appPresets` field like device profiles, and followed through preset rename and delete.
 - **Per-device sound:** `DeviceProfiles.kt` (model, codec, resolver), `DeviceSoundCoordinator.kt` and `screens/DeviceSettings.kt`.
   - The coordinator owns the effective bass (`EqState.bassBoostLevel`) and publishes effective auto-genre, device preset and strength to the EQ service.
   - Precedence: manual change this session, then the device setting, then the default. A device with its own Sound setting ends a manual override when it connects.

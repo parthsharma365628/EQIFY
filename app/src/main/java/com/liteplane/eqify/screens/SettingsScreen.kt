@@ -67,6 +67,9 @@ fun SettingsScreen(
     val volumeCapLevel by vm.volumeCapLevel.collectAsState(initial = VolumeCap.DEFAULT)
     val automationEnabled by vm.automationEnabled.collectAsState(initial = false)
     var showAutomationHelp by remember { mutableStateOf(false) }
+    var showAppSound by remember { mutableStateOf(false) }
+    val appPresets by vm.appPresets.collectAsState(initial = emptyMap())
+    val customPresetNames by vm.customPresetNames.collectAsState(initial = emptyList())
     val balance by vm.balance.collectAsState(initial = 0f)
     val haptics by vm.haptics.collectAsState(initial = true)
     val miniSpectrum by vm.miniSpectrum.collectAsState(initial = true)
@@ -212,6 +215,7 @@ fun SettingsScreen(
         )
     }
     if (showAutomationHelp) AutomationHelpSheet(onDismiss = { showAutomationHelp = false })
+    if (showAppSound) AppSoundSheet(appPresets, customPresetNames, onSet = vm::setAppPreset, onDismiss = { showAppSound = false })
     if (showSafeListeningInfo) SafeListeningInfoSheet(onReset = { vm.resetListeningDose(); showSafeListeningInfo = false },
         onDismiss = { showSafeListeningInfo = false })
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
@@ -334,6 +338,15 @@ fun SettingsScreen(
                     onChange = vm::setBalance, onOpenSystem = {
                         runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     })
+                RowDivider()
+                SettingRow(
+                    title = "Sound per app",
+                    subtitle = if (appPresets.isEmpty()) "Same as default for every app"
+                        else "${appPresets.size} app${if (appPresets.size == 1) "" else "s"} with their own preset",
+                    icon = EqIcons.Equalizer,
+                    onClick = { showAppSound = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
                 RowDivider()
                 SwitchRow(
                     title = "Remember volume per device",

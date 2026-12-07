@@ -37,12 +37,7 @@ class MediaListenerService : NotificationListenerService() {
         private const val TAG = "MediaListenerService"
 
         // Package names we care about
-        private val SUPPORTED_PACKAGES = setOf(
-            "com.spotify.music",
-            "com.google.android.apps.youtube.music",
-            "com.google.android.youtube",
-            "com.apple.android.music"
-        ) + SpokenAudio.PODCAST_APPS
+        private val SUPPORTED_PACKAGES = AppSound.APPS.map { it.first }.toSet()
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

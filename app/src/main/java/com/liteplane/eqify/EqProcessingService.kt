@@ -564,8 +564,15 @@ class EqProcessingService : Service() {
                     AudioSettingsState(l, m, bs.first, smooth, noHp, bs.second, bs.third, bsm.second)
                 },
                 combine(
-                    DeviceSoundCoordinator.state.map { it.effective.autoGenre to it.effective.devicePreset }
-                        .distinctUntilChanged(),
+                    // Precedence below the manual path: device preset, app preset, then genre.
+                    combine(
+                        DeviceSoundCoordinator.state.map { it.effective },
+                        repository.appPresets,
+                        NowPlayingState.observation.map { it?.facts?.packageName }.distinctUntilChanged()
+                    ) { effective, appPresets, pkg ->
+                        val fixed = AppSound.fixedPreset(effective.devicePreset, appPresets, pkg)
+                        (if (fixed != null) false else effective.autoGenre) to fixed
+                    }.distinctUntilChanged(),
                     EqState.baseToneGains,
                     EqState.tonePresetName,
                     EqState.manualOverrideActive,
@@ -596,7 +603,7 @@ class EqProcessingService : Service() {
                     manualOverride = t3.manualOverride,
                     customPresets = t3.customPresets,
                     genreOverrides = t3.genreOverrides,
-                    devicePreset  = t3.devicePreset
+                    fixedPreset  = t3.fixedPreset
                 )
             }.collectLatest { pipe ->
                 val previous = lastAutoSnapshot
@@ -679,9 +686,9 @@ class EqProcessingService : Service() {
                     pipe.manualOverride ->
                         pipe.baseToneGains.copyOf()
                     // This device always uses a preset: user preset, customised built-in, built-in, else Flat.
-                    pipe.devicePreset != null ->
-                        pipe.customPresets[pipe.devicePreset]?.toFloatArray()
-                            ?: EqProfileManager.effectiveGains(pipe.devicePreset, pipe.genreOverrides)
+                    pipe.fixedPreset != null ->
+                        pipe.customPresets[pipe.fixedPreset]?.toFloatArray()
+                            ?: EqProfileManager.effectiveGains(pipe.fixedPreset, pipe.genreOverrides)
                             ?: EqProfileManager.defaultProfiles["Flat"]!!.copyOf()
                     pipe.autoGenre && correctedPreset != null ->
                         pipe.customPresets[correctedPreset]?.toFloatArray()
@@ -696,7 +703,7 @@ class EqProcessingService : Service() {
 
                 // Genre strength scales only the automatic tone (never a manual curve).
                 // Sliders keep showing the curve itself; only the output is scaled.
-                val appliedTone = if (pipe.manualOverride || !pipe.autoGenre || pipe.devicePreset != null) tonePart
+                val appliedTone = if (pipe.manualOverride || !pipe.autoGenre || pipe.fixedPreset != null) tonePart
                     else GenreStrength.apply(tonePart, pipe.genreStrength)
                 var combined = LoudnessCompensation.add(
                     EqProfileManager.combineGains(appliedTone, hpCorrection, pipe.bassBoost),
@@ -715,9 +722,9 @@ class EqProcessingService : Service() {
 
                 val displayName = when {
                     pipe.manualOverride -> pipe.toneName.ifBlank { "Custom" }
-                    pipe.devicePreset != null ->
-                        if (pipe.customPresets.containsKey(pipe.devicePreset) ||
-                            EqProfileManager.defaultProfiles.containsKey(pipe.devicePreset)) pipe.devicePreset else "Flat"
+                    pipe.fixedPreset != null ->
+                        if (pipe.customPresets.containsKey(pipe.fixedPreset) ||
+                            EqProfileManager.defaultProfiles.containsKey(pipe.fixedPreset)) pipe.fixedPreset else "Flat"
                     pipe.autoGenre && correctedPreset != null ->
                         if (pipe.customPresets.containsKey(correctedPreset)) correctedPreset else "Flat"
                     pipe.autoGenre && pipe.genre.isNotBlank() ->
@@ -753,7 +760,7 @@ class EqProcessingService : Service() {
                 updateNotification(listOf(displayName, bassTag, hpShort).filter { it.isNotBlank() }.joinToString(", "))
                 if (!pipe.manualOverride && displayName != lastLoggedTone) {
                     lastLoggedTone = displayName
-                    ChangeLog.add(if (pipe.autoGenre && pipe.devicePreset == null) "Tone switched to $displayName"
+                    ChangeLog.add(if (pipe.autoGenre && pipe.fixedPreset == null) "Tone switched to $displayName"
                         else "Tone set to $displayName")
                 }
                 Log.d(TAG, "Auto-EQ: $displayName gains=${combined.map { "%.1f".format(it) }}")
@@ -821,8 +828,8 @@ class EqProcessingService : Service() {
         val genreOverrides: Map<String, List<Float>> = emptyMap(),
         val correctionSuppressed: Boolean = false,
         val genreStrength: Float = GenreStrength.DEFAULT,
-        /** The connected device always uses this preset (FEATURES_NEXT_PLAN.md §4). */
-        val devicePreset: String? = null,
+        /** A preset that replaces genre: the device's, else the playing app's (FEATURES_BATCH9_PLAN.md). */
+        val fixedPreset: String? = null,
         val loudness: List<Float> = LoudnessCompensation.ZERO,
         val levelMatch: Boolean = false
     )
@@ -842,7 +849,7 @@ class EqProcessingService : Service() {
         val manualOverride: Boolean,
         val customPresets: Map<String, List<Float>>,
         val genreOverrides: Map<String, List<Float>>,
-        val devicePreset: String?
+        val fixedPreset: String?
     )
 
     private data class AudioSettingsState(
@@ -872,7 +879,7 @@ class EqProcessingService : Service() {
         val outputProtectionMode: OutputProtectionMode,
         val smoothTransitions: Boolean,
         val genreStrength: Float,
-        val devicePreset: String?,
+        val fixedPreset: String?,
         val loudness: List<Float>,
         val levelMatch: Boolean,
         val outputGains: FloatArray
@@ -882,7 +889,7 @@ class EqProcessingService : Service() {
                 bassBoost != pipe.bassBoost || loudness != pipe.loudness || levelMatch != pipe.levelMatch || mono != pipe.mono ||
                 outputProtectionMode != pipe.outputProtectionMode ||
                 smoothTransitions != pipe.smoothTransitions ||
-                autoGenre != pipe.autoGenre || devicePreset != pipe.devicePreset ||
+                autoGenre != pipe.autoGenre || fixedPreset != pipe.fixedPreset ||
                 toneName != pipe.toneName || !baseToneGains.contentEquals(pipe.baseToneGains)
 
         fun canRampTo(pipe: EqPipe, correction: FloatArray, output: FloatArray): Boolean =
@@ -897,7 +904,7 @@ class EqProcessingService : Service() {
                 pipe.baseToneGains.copyOf(), pipe.toneName, pipe.autoGenre,
                 pipe.manualOverride, pipe.enabled, pipe.bypassed, pipe.bassBoost,
                 pipe.mono, pipe.outputProtectionMode, pipe.smoothTransitions,
-                pipe.genreStrength, pipe.devicePreset, pipe.loudness, pipe.levelMatch, output.copyOf()
+                pipe.genreStrength, pipe.fixedPreset, pipe.loudness, pipe.levelMatch, output.copyOf()
             )
         }
     }

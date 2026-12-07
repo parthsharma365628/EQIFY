@@ -182,6 +182,7 @@ fun HomeScreen(
             onTestEq = { showTestSound = true },
             loudnessPeak = LoudnessCompensation.peak(appliedLoudness),
             // Only while automatic genre EQ is what's playing; a manual preset ignores it.
+            // shortcut: the strength row can still show while an app preset applies (it has no effect then); hide it if users notice
             showGenreStrength = effective.autoGenre && effective.devicePreset == null && !manualOverride && isEqEnabled,
             genreStrength = effective.genreStrength,
             onGenreStrengthChange = viewModel::setGenreStrength,

@@ -271,6 +271,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val balance = repository.balance
     val haptics = repository.haptics
     val miniSpectrum = repository.miniSpectrum
+    val appPresets = repository.appPresets
+    val customPresetNames = repository.customPresetNames
+    fun setAppPreset(packageName: String, preset: String?) { viewModelScope.launch { repository.setAppPreset(packageName, preset) } }
     val deviceVolumeMemory = repository.deviceVolumeMemory
     val safeListeningEnabled = repository.safeListeningEnabled
     val safeListeningMode = repository.safeListeningMode

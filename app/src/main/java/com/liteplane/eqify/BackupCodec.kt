@@ -19,11 +19,13 @@ data class BackupData(
     val deviceChoices: Map<String, DeviceChoice> = emptyMap(),
     val favoriteHeadphones: List<String> = emptyList(),
     val importedCorrections: List<CustomEqProfile> = emptyList(),
-    val favoritePresets: List<String> = emptyList()
+    val favoritePresets: List<String> = emptyList(),
+    /** Playing app package → fixed preset (FEATURES_BATCH9_PLAN.md). */
+    val appPresets: Map<String, String> = emptyMap()
 ) {
     val isEmpty: Boolean get() = settings.isEmpty() && customPresets.isEmpty() && genreOverrides.isEmpty() &&
         deviceProfiles.isEmpty() && deviceChoices.isEmpty() && favoriteHeadphones.isEmpty() &&
-        importedCorrections.isEmpty() && favoritePresets.isEmpty()
+        importedCorrections.isEmpty() && favoritePresets.isEmpty() && appPresets.isEmpty()
 
     /** For example "6 presets, 3 genre curves, 2 devices, settings". */
     fun summary(): String {
@@ -104,6 +106,7 @@ object BackupCodec {
         })
         root.addProperty("deviceProfiles", DeviceProfiles.encode(data.deviceProfiles))
         root.addProperty("deviceHeadphoneChoices", DeviceHeadphoneMemory.encode(data.deviceChoices))
+        root.addProperty("appPresets", AppSound.encode(data.appPresets))
         root.add("favoriteHeadphones", JsonArray().apply { data.favoriteHeadphones.forEach { add(it) } })
         root.add("favoritePresets", JsonArray().apply { data.favoritePresets.forEach { add(it) } })
         root.add("importedCorrections", JsonArray().apply {
@@ -219,7 +222,8 @@ object BackupCodec {
             deviceChoices = DeviceHeadphoneMemory.decode(root.str("deviceHeadphoneChoices")),
             favoriteHeadphones = favorites,
             importedCorrections = corrections,
-            favoritePresets = favoritePresets
+            favoritePresets = favoritePresets,
+            appPresets = AppSound.decode(root.str("appPresets"))
         )
     }
 
@@ -256,6 +260,7 @@ object BackupCodec {
             genreOverrides = incoming.genreOverrides + current.genreOverrides,
             deviceProfiles = incoming.deviceProfiles + current.deviceProfiles,
             deviceChoices = incoming.deviceChoices + current.deviceChoices,
+            appPresets = incoming.appPresets + current.appPresets,
             favoriteHeadphones = (current.favoriteHeadphones + incoming.favoriteHeadphones).distinct(),
             favoritePresets = (current.favoritePresets + incoming.favoritePresets).distinctBy { it.lowercase() },
             importedCorrections = current.importedCorrections +
