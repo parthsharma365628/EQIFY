@@ -110,9 +110,18 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     val favoritePresets = repository.favoritePresets
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val haptics = repository.haptics.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    fun toggleFavorite(name: String) { viewModelScope.launch { repository.editFavoritePresets { PresetFavorites.toggle(it, name) } } }
+    // shortcut: rename, delete and restore refresh the widget only while the service runs; add a repository-level hook if users see stale buttons.
+    fun toggleFavorite(name: String) {
+        viewModelScope.launch {
+            repository.editFavoritePresets { PresetFavorites.toggle(it, name) }
+            ExternalStatus.refresh(getApplication())
+        }
+    }
     fun moveFavorite(name: String, up: Boolean) {
-        viewModelScope.launch { repository.editFavoritePresets { PresetFavorites.move(it, name, up) } }
+        viewModelScope.launch {
+            repository.editFavoritePresets { PresetFavorites.move(it, name, up) }
+            ExternalStatus.refresh(getApplication())
+        }
     }
 
     private val defaultPresetNames = EqProfileManager.defaultProfiles.keys.toList()
@@ -190,6 +199,35 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     private var presetSelectionJob: Job? = null
 
+    // shortcut: undo covers EQ-screen edits only; widget, Tasker and auto-genre changes aren't recorded. Record them in EqState if users ask.
+    private val undoStack = UndoStack<ToneSnapshot>()
+    private var lastBandChangeMs: Long? = null
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private fun rememberForUndo() {
+        val manual = EqState.manualOverrideActive.value
+        val gains = if (manual) EqState.baseToneGains.value else EqState.activeToneGains.value
+        undoStack.push(ToneSnapshot(_activePreset.value, gains.toList(), _hasUnsavedChanges.value, manual))
+        _canUndo.value = true
+    }
+
+    fun undo() {
+        val s = undoStack.pop() ?: return
+        _canUndo.value = undoStack.size > 0
+        presetSelectionJob?.cancel()
+        lastBandChangeMs = null
+        val gains = s.gains.toFloatArray()
+        _activePreset.value = s.presetName
+        _bands.value = s.gains
+        _hasUnsavedChanges.value = s.unsaved
+        when {
+            !s.manual -> EqState.restorePreset(s.presetName, gains)   // back to automatic
+            s.unsaved -> EqState.applyManualAdjustment(gains, s.presetName)
+            else -> EqState.applyManualPreset(s.presetName, gains)
+        }
+    }
+
     init {
         viewModelScope.launch {
             val saved = repository.loadAllCustomPresets()
@@ -225,6 +263,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     // ── Preset selection ──────────────────────────────────────────────
 
     fun selectPreset(name: String) {
+        rememberForUndo()
         _showPresetPicker.value = false
         presetSelectionJob?.cancel()
         presetSelectionJob = viewModelScope.launch {
@@ -255,6 +294,9 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     fun updateBand(index: Int, gain: Float) {
         if (!gain.isFinite()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (ToneUndo.startsNewEdit(now, lastBandChangeMs)) rememberForUndo()
+        lastBandChangeMs = now
         presetSelectionJob?.cancel()
         val latest = if (EqState.manualOverrideActive.value)
             EqState.baseToneGains.value.toList() else EqState.activeToneGains.value.toList()
@@ -273,6 +315,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     // ── Reset ─────────────────────────────────────────────────────────
 
     fun resetCurrentPreset() {
+        rememberForUndo()
         val name     = _activePreset.value
         val rawGains = resolveGains(name)
         _bands.value = rawGains.toList()
@@ -657,6 +700,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     /** "Use now" without saving: same effect as editing the sliders by hand. */
     private fun applyUnsavedTone(gains: FloatArray) {
+        rememberForUndo()
         presetSelectionJob?.cancel()
         _activePreset.value = "Custom"
         _bands.value = gains.toList()
@@ -716,6 +760,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val allPresets        by vm.allPresetNames.collectAsState()
     val customPresets     by vm.customPresetNames.collectAsState()
     val hasUnsavedChanges by vm.hasUnsavedChanges.collectAsState()
+    val canUndo           by vm.canUndo.collectAsState()
     val genreOverrides    by vm.genreOverrides.collectAsState()
     val genreStrengthNote by vm.genreStrengthNote.collectAsState()
     val deviceSourceLabel by vm.deviceSourceLabel.collectAsState()
@@ -865,6 +910,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
         Row(Modifier.fillMaxWidth().padding(top = EqSpacing.m), verticalAlignment = Alignment.CenterVertically) {
             Text("Equalizer", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
                 modifier = Modifier.weight(1f))
+            if (canUndo) TextAction("Undo", onClick = { vm.undo() })
             if (hasUnsavedChanges) TonalButton("Save", onClick = { vm.saveToCurrentPreset() }, icon = EqIcons.Save)
             var menuOpen by remember { mutableStateOf(false) }
             Box {

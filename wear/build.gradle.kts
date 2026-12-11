@@ -24,8 +24,8 @@ android {
         applicationId = "com.liteplane.eqify"
         minSdk = 30
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.5.6-beta"
+        versionCode = 13
+        versionName = "0.5.7-beta"
     }
 
     signingConfigs {

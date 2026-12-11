@@ -381,6 +381,10 @@ class EqProcessingService : Service() {
                 ExternalStatus.refresh(this@EqProcessingService)
             }
         }
+        // The presets widget shows favourites: star, reorder, rename, delete and restore all change them.
+        serviceScope.launch {
+            repository.favoritePresets.distinctUntilChanged().collect { ExternalStatus.refresh(this@EqProcessingService) }
+        }
         // Volume is per output: re-read it when the headphones change.
         serviceScope.launch {
             var previousKey: String? = null

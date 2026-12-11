@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 object ExternalStatus {
     fun refresh(context: Context) {
         EqifyWidget.refresh(context)
+        PresetWidget.refresh(context)
         runCatching {
             TileService.requestListeningState(context, ComponentName(context, BassTileService::class.java))
             TileService.requestListeningState(context, ComponentName(context, SleepTileService::class.java))

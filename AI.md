@@ -45,7 +45,7 @@ EQIFY/
 │     │  ├─ SpectrumSource.kt, Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
 │     │  ├─ Batch4Android.kt (status hub, safe-listening alerts, Bass and Sleep tiles)
 │     │  ├─ BackupCodec.kt, NotificationControls.kt, ExternalControls.kt (shortcuts, Tasker)
-│     │  ├─ EqifyWidget.kt, WearBridge.kt, UpdateChecker.kt, ListeningStats.kt
+│     │  ├─ EqifyWidget.kt, PresetWidget.kt, PresetWidgetLogic.kt, ToneUndo.kt, WearBridge.kt, UpdateChecker.kt, ListeningStats.kt
 │     │  ├─ EqifyApi.kt, HeadphoneDataRepository.kt, HeadphoneEqDiskCache.kt
 │     │  ├─ GraphicEqImporter.kt, CustomEqProfileRepository.kt, HeadphoneCorrectionSelection.kt
 │     │  ├─ EqProfileCodec.kt, PresetNameRules.kt, BoundedTextReader.kt
@@ -287,7 +287,7 @@ Paths are relative to `app/src/main/java/com/liteplane/eqify/`. “Owns” means
 | GraphicEQ import and selection | `GraphicEqImporter.kt`, `CustomEqProfileRepository.kt`, `HeadphoneCorrectionSelection.kt`, `UserPreferencesRepository.kt`, `screens/HeadphonesScreen.kt`, `EqProcessingService.kt` | Imported gains stay local; service owns automatic correction resolution; ParametricEQ remains planned |
 | Crash reporting | `CrashReporting.kt`, `CrashScrubber.kt`, `EqifyApplication.kt`, `SettingsViewModel.kt`, `screens/SettingsScreen.kt`, `app/build.gradle.kts` (`EQIFY_SENTRY_DSN`), `FEATURE_CRASH_REPORTING.md` | DSN lives in `~/.gradle/gradle.properties`, never in Git; opt-out applies immediately; debug-only test items |
 | Profile sharing (code/file/QR export, QR scan, eqify:// links, import preview) | `EqProfileCodec.kt`, `PresetNameRules.kt`, `ProfileQrCode.kt`, `ProfileShareIo.kt`, `ProfileQrScanner.kt`, `PendingProfileImport.kt`, `MainActivity.kt`, `AndroidManifest.xml`, `screens/EqScreen.kt`, `screens/HeadphonesScreen.kt`, `UserPreferencesRepository.saveNewCustomPreset`, `FEATURE_PROFILE_SHARING.md` | Import never overwrites presets, applies only via `selectPreset`/`EqState` and the tagged correction selection, and stores shared corrections as `graphic_eq` (the custom store rejects other formats) |
-| Quick Settings control | `EqQuickSettingsTileService.kt`, `EqProcessingSnapshot.kt` | Snapshot in DataStore plus live service-running flag; no home-screen widget exists |
+| Quick Settings control | `EqQuickSettingsTileService.kt`, `EqProcessingSnapshot.kt` | Snapshot in DataStore plus live service-running flag; two home-screen widgets exist (`EqifyWidget`, `PresetWidget`) |
 | Settings and output protection | `SettingsScreen.kt`, `SettingsViewModel.kt`, `OutputProtectionMode.kt` | Balanced falls back to Safe on unsupported/failed limiter |
 | Backend API | `eqify-backend/index.js` | Keep JSON responses compatible with Retrofit |
 | Offline static export | `eqify-backend/lib/autoeq-converter.js`, `scripts/build-headphone-db.js` | Does not by itself change Android networking |
@@ -388,6 +388,8 @@ and static Pages models.
   - `AutomationReceiver` (exported) only acts when `automation_enabled` is on, and only for `AutomationCommand`'s allowlist. It sends to the running service, or saves the setting for next start.
   - Bass is always routed through `DeviceSoundCoordinator.setBass`.
 - **Widget refresh:** the service calls `EqifyWidget.refresh` on snapshot, bass and sleep changes, and when it stops.
+- **Presets widget:** `PresetWidget` uses request codes 100–102 and 110 (`EqifyWidget` uses 10–12). It refreshes from `ExternalStatus.refresh` and from a favourites collector in the service.
+- **Undo** lives in `EqScreenViewModel` and records only EQ-screen edits. A new EQ-screen action that changes the tone calls `rememberForUndo()` first.
 - **Tour:** `PermissionWalkthrough` in `MainActivity` (6 steps: 3 tour pages, then the permission steps). The `eqify_onboarding/permissions_explained` flag is unchanged. `Onboarding.show()` replays it from Settings → About.
 - **Layout:** the activity handles rotation and resizing itself (`configChanges`), so it isn't recreated and the old portrait lock is gone.
   - A `NavigationRail` is used at 600 dp and wider.
@@ -410,7 +412,7 @@ and static Pages models.
   - `ParametricEqImporter` (RBJ biquads, band = mean response over its log span)
   - `SpectrumBars`
 - **Android side** lives in `Batch4Android.kt`: `ExternalStatus`, `SafeListeningAlerts`, `BassTileService`, `SleepTileService`.
-- **Status hub:** call `ExternalStatus.refresh(context)`, never the widget, tiles or watch directly. It updates the widget, both tiles and `WearBridge.publishStatus`.
+- **Status hub:** call `ExternalStatus.refresh(context)`, never the widget, tiles or watch directly. It updates both widgets, both tiles and `WearBridge.publishStatus`.
 - **Per-channel input gain:** `EqEngine` is the only writer and always writes balance + Orbit. `resetOrbitGains` returns to the balance.
 - **Gain chain:** tone → correction → bass → loudness → level match (only while `EqState.levelMatchActive`) → protection, in both paths.
 - **Media volume:** one receiver, registered when any of bass easing, loudness, cap, safe listening or device-volume memory is on.

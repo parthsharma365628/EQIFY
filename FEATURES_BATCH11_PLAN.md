@@ -197,8 +197,25 @@ contains (both copies, kept identical).
 
 ---
 
+## Build steps
+
+The step-by-step build is in [SONNET_PLAN.md](SONNET_PLAN.md) (2026-12-11): build check, B, C, docs. A is dropped (see the correction log).
+
+---
+
 ## Correction log
 
 | Date | Who | Change | Why |
 |---|---|---|---|
 | 2026-12-08 | Planning | Plan written. | User chose features 1, 5 and 6 from the idea list. |
+| 2026-12-11 | Planning | **A dropped.** | Artist learning (Batch 8) already counts preset fixes: fix 2 songs by an artist to "Your presets → X" and the artist gets X. A only saved one step. |
+| 2026-12-11 | Planning | Added Step 0: build and test Batches 7–10 before new code. | They were never compiled; errors would mix with B's and C's. |
+| 2026-12-11 | Planning | B: a new edit starts when the last slider change was over 500 ms ago, not at drag start. | No drag-start callback reaches the view model; this needs no slider changes and covers the precise dialog and accessibility too. |
+| 2026-12-11 | Planning | B: Undo is a text action in the EQ header, not a new icon. | `TextAction` exists; no new drawable. |
+| 2026-12-11 | Planning | C: `PresetWidgetLogic.buttons` takes `available` and reuses `PresetFavorites.present`. | Hides deleted presets without new code. |
+| 2026-12-11 | Planning | C: receiver is `exported="false"`, not `true`. | Matches the working `EqifyWidget`. |
+| 2026-12-11 | Planning | C: favourites refresh from a service collector + the EQ view model. | The preference hook the plan assumed doesn't exist. |
+| 2026-12-11 | Planning | C: highlight refresh needs no new code. | `observeProcessingSnapshot` already refreshes on `activePresetName`. |
+| 2026-12-11 | Planning | C: no `displayNameForGenre` for labels. | Built-in preset names are already display names. |
+| 2026-12-11 | Sonnet | Step 0: no fixes needed; Batches 7–10 compiled and passed (271 tests). | — |
+| 2026-12-11 | Sonnet | No deviations from SONNET_PLAN.md. STATUS.md also drops "Not compiled or tested" for the 0.5.4–0.5.6 rows. | Step 9. |
