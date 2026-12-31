@@ -45,5 +45,5 @@ EQify now ignores more notifications than before. Nothing new leaves the phone.
 
 | Date | Who | Change | Why |
 |---|---|---|---|
-| 2026-12-31 | Planner | Added section D after the first commit. | Nobody had built the release version since 0.5. |
+| 2026-12-31 | Planner | Added section D after the first commit. | The cloud work so far had only built debug versions. |
 | 2026-12-31 | Planner | Built as 0.7.1-beta. 313 unit tests pass. Not yet checked on a phone. | — |
