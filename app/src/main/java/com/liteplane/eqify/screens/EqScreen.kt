@@ -107,6 +107,8 @@ data class ImportPreview(
     val autoGenreOn: Boolean
 )
 
+private const val SAVE_HINT = "Tap Save to keep it"
+
 class EqScreenViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as EqifyApplication).repository
@@ -219,6 +221,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     fun undo() {
         val s = undoStack.pop() ?: return
+        clearSaveHint()
         _canUndo.value = undoStack.size > 0
         presetSelectionJob?.cancel()
         lastBandChangeMs = null
@@ -362,8 +365,9 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     private fun showSaveHint() {
         val preset = _activePreset.value
         _shareMessage.value = if (GenreCurveOverrides.isCustomisable(preset))
-            "Tap Save to keep it for every $preset song" else "Tap Save to keep it"
+            "$SAVE_HINT for every $preset song" else SAVE_HINT
     }
+    private fun clearSaveHint() { if (_shareMessage.value?.startsWith(SAVE_HINT) == true) _shareMessage.value = null }
 
     // ── Compare presets (Batch 17 A) ──────────────────────────────────
 
@@ -650,6 +654,11 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     private val _shareMessage = MutableStateFlow<String?>(null)
     val shareMessage: StateFlow<String?> = _shareMessage.asStateFlow()
+    // Kept below _shareMessage, which it uses as soon as it starts.
+    init {
+        // Saved, undone or replaced: "Tap Save" has nothing left to save.
+        viewModelScope.launch { _hasUnsavedChanges.collect { if (!it) clearSaveHint() } }
+    }
 
     /** Opens the share sheet for [presetName], or for the current sliders when null. */
     fun openShare(presetName: String? = null) {

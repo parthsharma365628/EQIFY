@@ -238,8 +238,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 applyBackup(target)
                 _undoSnapshot.value = before
                 _restorePreview.value = null
-                _backupMessage.value = if (merge) "Added ${preview.data.summary()} from the backup."
-                    else "Restored ${preview.data.summary()}."
+                _backupMessage.value = if (merge) BackupCodec.added(before, target).let {
+                        if (it.isEmpty) "Nothing new to add. Your settings stay as they were."
+                        else "Added ${it.summary()} from the backup. Your settings stay as they were."
+                    } else "Restored ${preview.data.summary()}."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _backupMessage.value = "Could not restore: ${e.message}" }
             finally { _backupBusy.value = false }

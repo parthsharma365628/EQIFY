@@ -161,7 +161,7 @@ class BackupCodecTest {
     }
 
     @Test fun summaryAndEmpty() {
-        assertEquals("2 presets, 1 genre curve, 1 device, 1 imported correction, settings", sample.summary())
+        assertEquals("2 presets, 1 genre curve, 1 device, 1 imported correction, 1 favourite, settings", sample.summary())
         assertTrue(BackupData().isEmpty)
         assertEquals("nothing", BackupData().summary())
     }

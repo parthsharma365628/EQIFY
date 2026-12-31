@@ -1,6 +1,8 @@
 package com.liteplane.eqify
 
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -305,7 +307,20 @@ fun SettingsScreen(
         },
         containerColor = c.background
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+        // Results of backup and clear actions. Above the list, so they show wherever it is scrolled to.
+        val gutter = Modifier.padding(horizontal = EqSpacing.screen).semantics { liveRegion = LiveRegionMode.Polite }
+        cacheMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCacheMessage) }
+        historyMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissHistoryMessage) }
+        customProfilesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCustomProfilesMessage) }
+        genreCurvesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissGenreCurvesMessage) }
+        backupMessage?.let {
+            StatusBanner(it, StatusKind.NEUTRAL, gutter,
+                actionLabel = if (undoSnapshot != null) "Undo" else null,
+                onAction = if (undoSnapshot != null) vm::undoRestore else null,
+                onDismiss = vm::dismissBackupMessage)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         CompositionLocalProvider(LocalSettingsIndex provides searchIndex) {
         Column(
             Modifier
@@ -319,19 +334,6 @@ fun SettingsScreen(
         ) {
             // DESIGN_REVIEW.md item 6: no cards. Full-width rows with hairlines,
             // grouped by a sentence-case title; banners sit in the screen gutter.
-            val gutter = Modifier.padding(horizontal = EqSpacing.screen)
-            // Results of clear actions (previously separate pop-ups)
-            cacheMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCacheMessage) }
-            historyMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissHistoryMessage) }
-            customProfilesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCustomProfilesMessage) }
-            genreCurvesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissGenreCurvesMessage) }
-            backupMessage?.let {
-                StatusBanner(it, StatusKind.NEUTRAL, gutter,
-                    actionLabel = if (undoSnapshot != null) "Undo" else null,
-                    onAction = if (undoSnapshot != null) vm::undoRestore else null,
-                    onDismiss = vm::dismissBackupMessage)
-            }
-
             Group("Appearance") {
                 Box(Modifier.findable("Theme and colours", "Mode, accent colour, pure black")) { AppearanceSettings(
                     settings = themeSettings,
@@ -485,7 +487,7 @@ fun SettingsScreen(
                 SettingRow(
                     title = "Sound per app",
                     subtitle = if (appPresets.isEmpty()) "Same as default for every app"
-                        else "${appPresets.size} app${if (appPresets.size == 1) "" else "s"} with their own preset",
+                        else "${appPresets.size} app${if (appPresets.size == 1) "" else "s"} with ${if (appPresets.size == 1) "its" else "their"} own preset",
                     icon = EqIcons.Equalizer,
                     onClick = { showAppSound = true },
                     trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
@@ -863,6 +865,7 @@ fun SettingsScreen(
                     scope.launch { scroll.animateScrollTo((y.toInt() - scroll.viewportSize / 4).coerceAtLeast(0)) }
                 }
             })
+        }
         }
         }
     }

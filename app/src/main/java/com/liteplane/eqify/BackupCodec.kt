@@ -35,8 +35,10 @@ data class BackupData(
         add(genreOverrides.size, "genre curve", "genre curves")
         add(deviceProfiles.size, "device", "devices")
         add(importedCorrections.size, "imported correction", "imported corrections")
+        add(favoritePresets.size + favoriteHeadphones.size, "favourite", "favourites")
+        add(appPresets.size, "app preset", "app presets")
         if (settings.isNotEmpty()) parts += "settings"
-        return parts.joinToString(", ").ifEmpty { "nothing" }
+        return parts.joinToString(", ").ifEmpty { if (deviceChoices.isEmpty()) "nothing" else "headphone choices" }
     }
 }
 
@@ -280,6 +282,18 @@ object BackupCodec {
                 incoming.importedCorrections.filter { inc -> current.importedCorrections.none { it.id == inc.id } }
         )
     }
+
+    /** What a merge really added, for the message afterwards. Settings are never merged. */
+    fun added(before: BackupData, after: BackupData) = BackupData(
+        customPresets = after.customPresets.filter { it !in before.customPresets },
+        genreOverrides = after.genreOverrides - before.genreOverrides.keys,
+        deviceProfiles = after.deviceProfiles - before.deviceProfiles.keys,
+        deviceChoices = after.deviceChoices - before.deviceChoices.keys,
+        appPresets = after.appPresets - before.appPresets.keys,
+        favoriteHeadphones = after.favoriteHeadphones - before.favoriteHeadphones.toSet(),
+        favoritePresets = after.favoritePresets - before.favoritePresets.toSet(),
+        importedCorrections = after.importedCorrections.filter { a -> before.importedCorrections.none { it.id == a.id } }
+    )
 
     private fun gains(el: JsonElement?, what: String): List<Float> {
         val a = el?.takeIf { it.isJsonArray }?.asJsonArray ?: throw BadBackup("The $what in this backup is damaged.")

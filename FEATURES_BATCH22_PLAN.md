@@ -47,3 +47,4 @@ Nothing new leaves the phone. No new permission.
 | Date | Who | Change | Why |
 |---|---|---|---|
 | 2026-12-31 | Planner | Built as 0.13.0-beta. 341 unit tests pass. A and B were run with the real service in a simulated Android, C at 1.5 times text size on a 320 dp wide screen. Not yet checked on a phone. | — |
+| 2026-12-31 | Planner | 0.13.1: fixed seven problems found by testing 0.11.1 on the Android emulator. Save stays after renaming a preset with unsaved changes; the "Tap Save" message goes away after Undo or Save; backup and clear messages sit above the Settings list, so they are on screen; the merge message counts only what was added; US spelling finds the licences; wording for one app; widget previews in the picker. 344 unit tests pass. | Emulator test |

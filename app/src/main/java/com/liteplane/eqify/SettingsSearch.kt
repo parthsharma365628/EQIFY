@@ -41,6 +41,7 @@ object SettingsSearch {
         "Send feedback" to "bug report contact support help",
         "What's new" to "changes features release notes",
         "Check for updates" to "new version",
+        "Open-source licences" to "license licenses legal",
         "Show the tour again" to "help tutorial onboarding intro"
     )
 

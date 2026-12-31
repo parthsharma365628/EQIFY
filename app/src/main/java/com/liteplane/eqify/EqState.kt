@@ -231,7 +231,8 @@ object EqState {
      */
     fun applyComputedOutput(presetName: String, toneGains: FloatArray, combinedGains: FloatArray) {
         if (_manualOverrideActive.value && !toneGains.contentEquals(_baseToneGains.value)) return
-        _activePresetName.value = presetName
+        // A run that began before a rename still has the old name; the manual name is always current.
+        _activePresetName.value = if (_manualOverrideActive.value) _tonePresetName.value.ifBlank { "Custom" } else presetName
         _activeToneGains.value  = toneGains.copyOf()
         _activeBandGains.value  = combinedGains.copyOf()
     }

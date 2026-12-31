@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.13.0)
+# Device test checklist (0.5.1 to 0.13.1)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -121,6 +121,11 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 ## 23. Second pair of headphones, extras off (0.13.0)
 - [ ] Use a pair with a correction, then connect a different pair EQify doesn't know. Home asks which model it is, and no correction is used. Connect the first pair again: its correction is back.
 - [ ] Turn on bass boost and overall tone. In What's changing your sound, tap Turn sound extras off, then Undo.
+
+## 24. Small fixes (0.13.1)
+- [ ] Move a slider on one of your presets, then rename it. Save is still there and saves the change under the new name.
+- [ ] Settings → scroll to backup → Back up. The message shows at the top of the screen without scrolling.
+- [ ] Add the EQify widget: the picker shows a preview (Android 12 and later).
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)
