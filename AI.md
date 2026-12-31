@@ -491,7 +491,9 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
 
-## 0.7.2
+## 0.7.2 and 0.8.0
 
 - A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
+- Tone previews (Tune by ear, Compare presets) go through `EqScreenViewModel.previewing`; add any new preview there, so the sliders and preset name don't follow it.
+- `AutoBackupRules.toDelete` is the only thing that picks files to delete in the user's folder. Keep its name pattern strict.
 - Lint has no errors for phone or watch; run `lintDebug` before a release and keep it that way.

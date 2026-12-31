@@ -33,6 +33,7 @@ class EqifyApplication : Application() {
         DeviceSoundCoordinator.start(repository)
         appScope.launch { UpdateChecker.restore(repository) }
         checkForUpdatesIfDue()
+        backUpIfDue()
     }
 
     /** Called at start and whenever the app returns to the foreground; throttled to once a day. */
@@ -42,6 +43,12 @@ class EqifyApplication : Application() {
             catch (e: Exception) { Log.w("EqifyApplication", "Update check skipped: ${e.message}") }
         }
     }
+
+    /** Weekly, only with a folder chosen in Settings (FEATURES_BATCH17_PLAN.md C). */
+    fun backUpIfDue() { appScope.launch { AutoBackup.runIfDue(this@EqifyApplication) } }
+
+    internal suspend fun currentBackupData(): BackupData =
+        repository.exportBackupData().copy(importedCorrections = customEqProfiles.profiles.value)
 
     /**
      * Keep these on the [Application] — not [MainActivity]. When the user leaves EQify to play

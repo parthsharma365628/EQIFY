@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.7.2)
+# Device test checklist (0.5.1 to 0.8.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -87,6 +87,12 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Start a 15-minute sleep timer. After two minutes, the notification and the widget show fewer minutes.
 - [ ] If you have a Wear OS watch: install the watch app from the same build type as the phone app. Pause, Bass and Sleep each work.
 - [ ] Stop EQify on the phone. The watch buttons turn off and it says to open EQify on your phone.
+
+## 18. Compare, listening by day, automatic backup (0.8.0)
+- [ ] With music playing, EQ screen menu → Compare presets. Pick one and switch back and forth: the sound changes, and both are about equally loud.
+- [ ] "Keep" puts the old sound back. "Use" switches to the other preset.
+- [ ] Settings → Safe listening → Listening by day shows today's listening on headphones.
+- [ ] Settings → Automatic backup: choose a folder. A file named EQify-auto-backup appears there.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

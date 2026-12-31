@@ -2,9 +2,9 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.7.2-beta** (versionCode 20).
+Last updated: 2026-12-31, **0.8.0-beta** (versionCode 21).
 
-0.7.2 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+0.8.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
 backup round trip and song detection were tested there too. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
@@ -24,6 +24,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Compare presets | 0.8.0 | Built | EQ screen menu: switch between the current sound and any preset at matched loudness. **Unit-tested and run in a simulator; not device-tested.** |
 | Sleep countdown fix | 0.7.2 | Built | The notification, widget, tile and watch now count down each minute. Watch buttons are off, with a hint, while EQify isn't running on the phone. **Run in a simulator; the phone-to-watch link is not tested.** |
 | Song detection reliability | 0.7.1 | Built | Picks up music that was already playing when EQify starts; ignores alerts and offers from music apps (`MediaNotificationRules.kt`); asks Android to reconnect if the listener is dropped. **Unit-tested and run in a simulator; not device-tested.** |
 | Quick fixes | 0.7.0 | Built | EQ screen menu: seven plain complaints ("Too boomy", "Voices are too quiet"), each a small tone change. Unsaved until Save; Undo in the sheet. **Unit-tested and clicked through in a simulator; not device-tested.** |
@@ -70,6 +71,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 | Feature | Version | Status | Notes |
 |---|---|---|---|
 | Safe-listening reminders | 0.5 | Built | WHO–ITU H.870: 80 dB / 40 h a week (adults) or 75 dB (sensitive), 3 dB exchange rate, rolling 7 days, headphones only. **Estimated** from volume, not measured (Android's own sound-dose data has no app API). Reminders at each 100%. On by default. |
+| Listening by day | 0.8.0 | Built | Settings → Safe listening: the last 7 days as bars (estimated). **Unit-tested and run in a simulator; not device-tested.** |
 | Volume limit | 0.4 | Built | 50–90% of media volume. Off by default. |
 | Quiet hours | 0.5.8 | Built | A nightly schedule (choices 9 pm–12 am to 6–9 am) that tightens the volume limit to 50%. Checked once a minute in the service; drops the volume when it starts, never raises it. Off by default. Backed up. **Compiled and unit-tested; not device-tested.** |
 | Sleep timer | 0.4 | Built | 15–60 min or end of track; 30 s fade, pause through audio focus, volume restored. |
@@ -93,6 +95,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 | Your week in sound | 0.2 | Built | Genres, top artists, time of day, shareable card. Counts detected songs. |
 | "What changed" log | 0.5 | Built | In memory only; no song titles. |
 | Profile sharing (code, file, QR, link) | 0.1 | Partly device-validated | QR scanning via Google's code scanner (no camera permission). |
+| Automatic backup | 0.8.0 | Built | Weekly, when EQify opens, to a folder the user picks; keeps its newest 5. Off by default. Folder not in backups. **Unit-tested and run in a simulator; not device-tested.** |
 | Backup and restore | 0.3 | Built | Replace or Merge, validated before applying, Undo. Never includes history, listening dose, device volumes or the automation switch. |
 
 ## App, release and quality

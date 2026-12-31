@@ -190,6 +190,10 @@ object SafeListening {
 
     fun weekly(days: Map<LocalDate, Double>, today: LocalDate): Double = prune(days, today).values.sum()
 
+    /** One entry for each of the last [WINDOW_DAYS] days, oldest first; 0 where nothing was counted. */
+    fun daily(days: Map<LocalDate, Double>, today: LocalDate): List<Pair<LocalDate, Double>> =
+        (WINDOW_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }.map { it to (days[it] ?: 0.0) }
+
     fun add(days: Map<LocalDate, Double>, today: LocalDate, dose: Double): Map<LocalDate, Double> =
         prune(days + (today to ((days[today] ?: 0.0) + dose)), today)
 

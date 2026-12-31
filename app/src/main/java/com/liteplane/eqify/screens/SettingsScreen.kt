@@ -1,5 +1,8 @@
 package com.liteplane.eqify
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -84,6 +87,7 @@ fun SettingsScreen(
     val safeListeningMode by vm.safeListeningMode.collectAsState(initial = SafeListening.Mode.ADULT)
     val listeningDose by vm.listeningDose.collectAsState(initial = emptyMap())
     var showSafeListeningInfo by remember { mutableStateOf(false) }
+    var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
     val headphoneAutoDetect   by vm.headphoneAutoDetect.collectAsState(initial = true)
     val savedLastFmApiKey     by vm.lastFmApiKey.collectAsState(initial = "")
@@ -109,6 +113,12 @@ fun SettingsScreen(
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.openBackup(uri) }
+    val autoBackup by vm.autoBackup.collectAsState(initial = AutoBackupState())
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.turnOnAutoBackup(uri) }
+    // Phones without a file app can't pick a folder; nothing to do then.
+    val pickBackupFolder = { runCatching { autoBackupFolderLauncher.launch(null) }; Unit }
 
     // ── Runtime / permission state ────────────────────────────────────
     var isPermissionGranted by remember { mutableStateOf(isNotificationServiceEnabled(context)) }
@@ -233,6 +243,8 @@ fun SettingsScreen(
     )
     if (showSafeListeningInfo) SafeListeningInfoSheet(onReset = { vm.resetListeningDose(); showSafeListeningInfo = false },
         onDismiss = { showSafeListeningInfo = false })
+    if (showListeningDays) ListeningDaysSheet(SafeListening.daily(listeningDose, java.time.LocalDate.now()),
+        onDismiss = { showListeningDays = false })
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
     if (showLicencesSheet) LicencesSheet(onDismiss = { showLicencesSheet = false })
 
@@ -516,6 +528,16 @@ fun SettingsScreen(
                     )
                 }
                 RowDivider()
+                if (safeListeningEnabled) {
+                    SettingRow(
+                        title = "Listening by day",
+                        subtitle = "How the last 7 days add up",
+                        icon = EqIcons.GraphicEq,
+                        onClick = { showListeningDays = true },
+                        trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                    )
+                    RowDivider()
+                }
                 SettingRow(
                     title = "How this works",
                     subtitle = "What's estimated, and the WHO guidance it follows",
@@ -559,6 +581,23 @@ fun SettingsScreen(
                     enabled = !backupBusy,
                     onClick = { openBackupLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 )
+                RowDivider()
+                SwitchRow(
+                    title = "Automatic backup",
+                    subtitle = when {
+                        autoBackup.folder == null -> "Save a backup every week to a folder you choose"
+                        autoBackup.failed -> "The last backup didn't work. Choose the folder again"
+                        autoBackup.lastAt > 0L -> "Last saved " + java.text.DateFormat
+                            .getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(autoBackup.lastAt)) +
+                            ". Runs weekly when you open EQify, and keeps the newest ${AutoBackupRules.KEEP}"
+                        else -> "Saving the first backup"
+                    },
+                    checked = autoBackup.folder != null,
+                    onCheckedChange = { if (it) pickBackupFolder() else vm.turnOffAutoBackup() },
+                    icon = EqIcons.Save
+                )
+                if (autoBackup.folder != null) TextAction("Change folder", pickBackupFolder,
+                    modifier = Modifier.padding(start = 48.dp))
             }
 
             Group("Data & privacy") {
@@ -778,6 +817,42 @@ private fun SafeListeningInfoSheet(onReset: () -> Unit, onDismiss: () -> Unit) {
         Text("Your listening allowance stays on this phone and isn't included in backups.",
             style = MaterialTheme.typography.bodySmall, color = c.textFaint)
         TextAction("Reset this week's count", onReset, destructive = true)
+    }
+}
+
+/** The rolling allowance split into days (FEATURES_BATCH17_PLAN.md B). */
+@Composable
+private fun ListeningDaysSheet(days: List<Pair<java.time.LocalDate, Double>>, onDismiss: () -> Unit) {
+    val c = EqifyTheme.colors
+    val locale = java.util.Locale.getDefault()
+    val evenShare = 1.0 / SafeListening.WINDOW_DAYS
+    val top = maxOf(days.maxOf { it.second }, evenShare)
+    EqSheet(
+        title = "Listening by day",
+        subtitle = "About ${SafeListening.percent(days.sumOf { it.second })}% of the weekly allowance used (estimated).",
+        onDismiss = onDismiss
+    ) {
+        days.asReversed().forEachIndexed { i, (date, dose) ->
+            val name = if (i == 0) "Today" else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale)
+            Row(
+                Modifier.fillMaxWidth().clearAndSetSemantics {
+                    contentDescription = "$name: about ${SafeListening.percent(dose)}%"
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(0.22f))
+                Box(Modifier.weight(0.6f).height(16.dp).clip(EqifyShapes.small).background(c.surfaceHighest)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((dose / top).toFloat().coerceIn(0f, 1f))
+                        .background(if (dose > evenShare) c.warning else c.accent))
+                }
+                Text("${SafeListening.percent(dose)}%", style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(0.18f))
+            }
+        }
+        Text("An even week is about ${SafeListening.percent(evenShare)}% a day. Days above that have a different colour. " +
+            "One loud day is fine if the week stays under 100%.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     }
 }
 

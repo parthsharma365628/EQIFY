@@ -173,8 +173,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun backupFileName(): String = BackupCodec.fileName(java.time.LocalDate.now().toString())
 
-    private suspend fun currentBackupData(): BackupData =
-        repository.exportBackupData().copy(importedCorrections = customProfiles.profiles.value)
+    private suspend fun currentBackupData() = getApplication<EqifyApplication>().currentBackupData()
+
+    val autoBackup = repository.autoBackup
+    fun turnOnAutoBackup(folder: android.net.Uri) {
+        viewModelScope.launch { AutoBackup.turnOn(getApplication(), folder) }
+    }
+    fun turnOffAutoBackup() { viewModelScope.launch { AutoBackup.turnOff(getApplication()) } }
 
     fun exportBackup(uri: android.net.Uri) {
         val app = getApplication<Application>()

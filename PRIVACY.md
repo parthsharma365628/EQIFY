@@ -42,7 +42,7 @@ Your presets, favourites and customised genre curves, settings, device settings 
 
 **Automation.** If you turn on Settings → Automation, other apps on your phone (like Tasker) can turn EQ on or off, set bass or a preset, or start the sleep timer. They can't read anything from EQify. It is off by default.
 
-**Backups.** Settings → Backup & restore saves your presets, genre curves, device settings and other settings to a file you choose. It includes your headphone and device names, but no listening history. EQify never uploads it; it goes only where you save or share it.
+**Backups.** Settings → Backup & restore saves your presets, genre curves, device settings and other settings to a file you choose. It includes your headphone and device names, but no listening history. EQify never uploads it; it goes only where you save or share it. If you turn on Automatic backup, EQify saves the same file to the folder you choose once a week. If another app syncs that folder, that app may upload it.
 
 ## What EQify does not do
 

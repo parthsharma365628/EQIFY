@@ -242,6 +242,15 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     private var quizPreset = ""
     private var levelMatchBefore = false
 
+    // ── Compare presets (Batch 17 A). Same rule: declared above init. ──
+    data class CompareUi(val current: String, val other: String?, val playingOther: Boolean)
+    private val _compare = MutableStateFlow<CompareUi?>(null)
+    val compare: StateFlow<CompareUi?> = _compare.asStateFlow()
+    private var compareCurrent: List<Float> = emptyList()
+    private var compareOther: List<Float> = emptyList()
+    /** Quiz or comparison playing: its sounds must not move the sliders or the preset name. */
+    private val previewing get() = _quiz.value != null || _compare.value != null
+
     init {
         viewModelScope.launch {
             val saved = repository.loadAllCustomPresets()
@@ -250,7 +259,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         // Sync preset label with auto-EQ changes (e.g. genre detection updating preset)
         viewModelScope.launch {
             EqState.activePresetName.collect { name ->
-                if (_quiz.value == null && _activePreset.value != name) {
+                if (!previewing && _activePreset.value != name) {
                     _activePreset.value = name
                     _hasUnsavedChanges.value = false
                 }
@@ -266,7 +275,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         // does trigger this, but _bands is already at the same value so no-op).
         viewModelScope.launch {
             EqState.activeToneGains.collect { gains ->
-                if (_quiz.value != null) return@collect // previews must not move the sliders
+                if (previewing) return@collect // previews must not move the sliders
                 if (EqState.manualOverrideActive.value &&
                     !gains.contentEquals(EqState.baseToneGains.value)) return@collect
                 val current = _bands.value.toFloatArray()
@@ -275,7 +284,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         }
         // A song change clears the manual override: play the A or B being heard again.
         viewModelScope.launch {
-            EqState.manualOverrideActive.collect { manual -> if (!manual) playQuizCandidate() }
+            EqState.manualOverrideActive.collect { manual -> if (!manual) { playQuizCandidate(); playCompared() } }
         }
     }
 
@@ -355,6 +364,57 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
             "Tap Save to keep it for every $preset song" else "Tap Save to keep it"
     }
 
+    // ── Compare presets (Batch 17 A) ──────────────────────────────────
+
+    fun startCompare() {
+        if (!EqState.isEqEnabled.value) {
+            _shareMessage.value = "Turn EQify on first, then compare presets."
+            return
+        }
+        EqState.setBypassed(false)
+        rememberForUndo()
+        presetSelectionJob?.cancel()
+        lastBandChangeMs = null
+        compareCurrent = (if (EqState.manualOverrideActive.value) EqState.baseToneGains.value
+            else EqState.activeToneGains.value).toList()
+        levelMatchBefore = EqState.levelMatchActive.value
+        EqState.setLevelMatchActive(true)
+        _compare.value = CompareUi(_activePreset.value, other = null, playingOther = false)
+    }
+
+    /** Picks the preset to compare with, and plays it. */
+    fun compareWith(name: String) {
+        if (_compare.value == null) return
+        viewModelScope.launch {
+            val gains = presetGains(name)
+            val ui = _compare.value ?: return@launch
+            compareOther = gains.toList()
+            _compare.value = ui.copy(other = name, playingOther = true)
+            playCompared()
+        }
+    }
+
+    fun playCompare(other: Boolean) {
+        _compare.value = _compare.value?.copy(playingOther = other)
+        playCompared()
+    }
+
+    /** Ends the comparison. Only keeping the other preset changes anything. */
+    fun endCompare(keepOther: Boolean) {
+        val ui = _compare.value ?: return
+        _compare.value = null
+        EqState.setLevelMatchActive(levelMatchBefore)
+        undo() // back to the sound before comparing
+        if (keepOther && ui.other != null) selectPreset(ui.other)
+    }
+
+    private fun playCompared() {
+        val ui = _compare.value ?: return
+        if (ui.other == null) return // nothing previewed yet: the current sound just goes on
+        EqState.applyManualAdjustment((if (ui.playingOther) compareOther else compareCurrent).toFloatArray(),
+            if (ui.playingOther) ui.other else ui.current)
+    }
+
     // ── Quick fixes (Batch 15 A) ──────────────────────────────────────
 
     private val _showQuickFixes = MutableStateFlow(false)
@@ -394,12 +454,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         _showPresetPicker.value = false
         presetSelectionJob?.cancel()
         presetSelectionJob = viewModelScope.launch {
-            val rawGains = customGainsCache[name]?.copyOf()
-                ?: repository.loadCustomPresetGains(name)?.also {
-                    customGainsCache[name] = it.copyOf()
-                }
-                ?: EqProfileManager.effectiveGains(name, repository.genreOverrides.first())
-                ?: EqProfileManager.defaultProfiles["Flat"]!!.copyOf()
+            val rawGains = presetGains(name)
 
             _activePreset.value = name
             _bands.value = rawGains.toList()
@@ -412,6 +467,11 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
                 device.label to name else null
         }
     }
+
+    private suspend fun presetGains(name: String): FloatArray = customGainsCache[name]?.copyOf()
+        ?: repository.loadCustomPresetGains(name)?.also { customGainsCache[name] = it.copyOf() }
+        ?: EqProfileManager.effectiveGains(name, repository.genreOverrides.first())
+        ?: EqProfileManager.defaultProfiles["Flat"]!!.copyOf()
 
     // ── Band update (user drags a slider) ─────────────────────────────
     //
@@ -902,7 +962,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val levelMatch        by EqState.levelMatchActive.collectAsState()
     val outputGains       by EqState.activeBandGains.collectAsState()
     // Order matters: cancelling a quiz restores level match, then leaving switches it off.
-    DisposableEffect(Unit) { onDispose { vm.cancelQuiz(); EqState.setLevelMatchActive(false) } }
+    DisposableEffect(Unit) { onDispose { vm.cancelQuiz(); vm.endCompare(false); EqState.setLevelMatchActive(false) } }
     val quiz              by vm.quiz.collectAsState()
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -1035,6 +1095,10 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     if (vm.showQuickFixes.collectAsState().value) {
         QuickFixSheet(canUndo = canUndo, onFix = vm::applyQuickFix, onUndo = vm::undo, onClose = vm::closeQuickFixes)
     }
+    vm.compare.collectAsState().value?.let {
+        ComparePresetsSheet(it, presets = PresetFavorites.present(favorites, allPresets).let { f -> f + (allPresets - f.toSet()) },
+            onPick = vm::compareWith, onPlay = vm::playCompare, onEnd = vm::endCompare)
+    }
     quiz?.let {
         TuneByEarSheet(it, playing = NowPlayingState.observation.collectAsState().value != null,
             onPlay = vm::playQuiz, onAnswer = vm::answerQuiz, onCancel = vm::cancelQuiz)
@@ -1067,6 +1131,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
                         }
                     }
                     MenuItem("Quick fixes", EqIcons.Check) { menuOpen = false; vm.openQuickFixes() }
+                    MenuItem("Compare presets", EqIcons.Play) { menuOpen = false; vm.startCompare() }
                     MenuItem("Tune by ear", EqIcons.Tune) { menuOpen = false; vm.startQuiz() }
                     MenuItem("Share", EqIcons.Share) { menuOpen = false; vm.openShare() }
                     MenuItem("Show sound layers", EqIcons.GraphicEq) { menuOpen = false; showLayers = true }
@@ -1233,6 +1298,43 @@ private fun TuneByEarSheet(
         TonalButton("I prefer A", onClick = { onAnswer(TasteQuiz.Choice.A) }, modifier = Modifier.fillMaxWidth())
         TonalButton("I prefer B", onClick = { onAnswer(TasteQuiz.Choice.B) }, modifier = Modifier.fillMaxWidth())
         TextAction("No difference", onClick = { onAnswer(TasteQuiz.Choice.SAME) }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** Two presets, one tap apart, at matched loudness (FEATURES_BATCH17_PLAN.md A). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ComparePresetsSheet(
+    ui: EqScreenViewModel.CompareUi,
+    presets: List<String>,
+    onPick: (String) -> Unit,
+    onPlay: (Boolean) -> Unit,
+    onEnd: (Boolean) -> Unit
+) {
+    EqSheet(
+        title = "Compare presets",
+        subtitle = "Both play at the same loudness, so louder doesn't win.",
+        onDismiss = { onEnd(false) },
+        actions = {
+            TextAction("Keep ${ui.current}", { onEnd(false) })
+            if (ui.other != null) PrimaryButton("Use ${ui.other}", { onEnd(true) })
+        }
+    ) {
+        if (ui.other != null) SegmentedToggle(
+            options = listOf(false, true),
+            selected = ui.playingOther,
+            onSelect = onPlay,
+            label = { if (it) ui.other else ui.current },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(if (ui.other == null) "Compare ${ui.current} with:" else "Compare with another:",
+            style = MaterialTheme.typography.bodyMedium, color = EqifyTheme.colors.textPrimary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(EqSpacing.s)) {
+            presets.filter { it != ui.current }.forEach { name ->
+                PillChip(name, selected = name == ui.other, onClick = { onPick(name) },
+                    modifier = Modifier.semantics { selected = name == ui.other })
+            }
+        }
     }
 }
 

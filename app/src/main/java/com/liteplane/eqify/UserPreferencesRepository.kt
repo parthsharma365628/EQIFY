@@ -130,6 +130,10 @@ class UserPreferencesRepository(private val context: Context) {
         val SAFE_LISTENING_ALERTED = intPreferencesKey("safe_listening_alerted")
         val DEVICE_VOLUME_MEMORY  = booleanPreferencesKey("device_volume_memory")
         val DEVICE_VOLUMES        = stringPreferencesKey("device_volumes")
+        // Folder access belongs to this phone, so these are never in a backup.
+        val AUTO_BACKUP_FOLDER    = stringPreferencesKey("auto_backup_folder")
+        val AUTO_BACKUP_LAST      = longPreferencesKey("auto_backup_last")
+        val AUTO_BACKUP_FAILED    = booleanPreferencesKey("auto_backup_failed")
     }
 
     // ── Standard settings ─────────────────────────────────────────────
@@ -653,6 +657,27 @@ class UserPreferencesRepository(private val context: Context) {
 
 
     // ── Backup and restore (FEATURES_BATCH2_PLAN.md §3) ───────────────
+
+    val autoBackup: Flow<AutoBackupState> = pref {
+        AutoBackupState(it[Keys.AUTO_BACKUP_FOLDER], it[Keys.AUTO_BACKUP_LAST] ?: 0L, it[Keys.AUTO_BACKUP_FAILED] ?: false)
+    }
+
+    suspend fun setAutoBackup(state: AutoBackupState) {
+        context.dataStore.edit { p ->
+            if (state.folder == null) p.remove(Keys.AUTO_BACKUP_FOLDER) else p[Keys.AUTO_BACKUP_FOLDER] = state.folder
+            p[Keys.AUTO_BACKUP_LAST] = state.lastAt
+            p[Keys.AUTO_BACKUP_FAILED] = state.failed
+        }
+    }
+
+    /** [at] is null when it failed. Ignored if the folder changed or was turned off meanwhile. */
+    suspend fun finishAutoBackup(folder: String, at: Long?) {
+        context.dataStore.edit { p ->
+            if (p[Keys.AUTO_BACKUP_FOLDER] != folder) return@edit
+            if (at != null) p[Keys.AUTO_BACKUP_LAST] = at
+            p[Keys.AUTO_BACKUP_FAILED] = at == null
+        }
+    }
 
     /** Everything a backup carries, except imported corrections (a separate file store). */
     suspend fun exportBackupData(): BackupData {

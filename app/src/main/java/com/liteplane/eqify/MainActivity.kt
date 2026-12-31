@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as EqifyApplication).checkForUpdatesIfDue()
+        (application as EqifyApplication).backUpIfDue()
     }
 
     // singleTask: a link or share while EQify is running arrives here.
