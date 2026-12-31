@@ -64,6 +64,7 @@ object BackupCodec {
         "quiet_hours_enabled" to Type.BOOLEAN,
         "quiet_hours_start" to Type.FLOAT,
         "quiet_hours_end" to Type.FLOAT,
+        "night_mode" to Type.STRING,
         "balance" to Type.FLOAT,
         "haptics" to Type.BOOLEAN,
         "mini_spectrum" to Type.BOOLEAN,
@@ -236,6 +237,7 @@ object BackupCodec {
         "genre_strength" -> GenreStrength.normalise(value as Float)
         "volume_cap_level" -> VolumeCap.normalise(value as Float)
         "balance" -> StereoBalance.normalise(value as Float)
+        "night_mode" -> NightModeSetting.fromStorage(value as String).name
         "safe_listening_mode" -> SafeListening.Mode.entries.firstOrNull { it.name == value }?.name
         "output_protection_mode" -> OutputProtectionMode.fromStorageValue(value as String)?.name
         "headphone_correction_source" -> (value as String).takeIf { it in setOf("dataset", "custom", "none") }

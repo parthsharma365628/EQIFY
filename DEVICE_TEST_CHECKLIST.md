@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.5.9)
+# Device test checklist (0.5.1 to 0.6.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -56,6 +56,19 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 ## 11. More music apps (0.5.9)
 - [ ] Play one song in each of JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer and TIDAL that you have. Home shows the right title and artist.
 - [ ] Sound per app lists them.
+
+## 12. Night mode (0.6.0)
+- [ ] With Balanced protection, set Settings → Sound → Night mode to On. On music with loud and quiet parts, the quiet parts are clearer and the loud parts softer. Off sounds as before.
+- [ ] Choose Quiet hours with a schedule that covers now. It takes effect within a minute, and stops after the end time.
+- [ ] Set Output protection to Safe. The row says it needs Balanced. Balance and the limiter still work after switching back.
+
+## 13. Hearing check (0.6.0)
+- [ ] On the phone speaker, Headphones → Add correction → Hearing check: Start is disabled.
+- [ ] With headphones and music playing, start it. Music pauses, all 8 tones pulse and the slider changes their loudness without clicks.
+- [ ] Change the volume during a check. No result is shown.
+- [ ] Press Home during a tone. It stops, and the EQ is back on when you return.
+- [ ] Start with the volume very low. After the first tone it asks you to turn it up.
+- [ ] Finish and tap Save and use. "My hearing" is selected. Close a second check halfway: the EQ sound comes back.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

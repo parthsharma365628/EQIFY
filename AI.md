@@ -435,6 +435,13 @@ and static Pages models.
   - Commands act only while the EQ service runs.
   - Keep `applicationId` and signing identical across both modules.
 
+## 0.6.0 features (FEATURES_BATCH14_PLAN.md)
+
+- **Night mode:** `NightMode.kt` (pure) holds the setting and the compressor constants. `EqEngine.setNightMode` re-attaches the processor with an MBC stage; with night mode off the `DynamicsProcessing` configuration has no such stage. It only works with Balanced protection.
+  - If the stage fails to build or enable, `EqEngine` marks it unsupported and attaches without it. Never let it cost the limiter.
+  - It is not a gain layer: the gain chain is unchanged.
+- **Hearing check:** `HearingCheck.kt` (pure curve), `HearingTonePlayer.kt` and `screens/HearingCheckSheet.kt`. While it runs, the EQ is bypassed and audio focus is held; both are restored in `onDispose`. Only the final curve is saved, as an ordinary custom correction.
+
 ## Release builds
 
 See `RELEASING.md`. Release builds:

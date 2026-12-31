@@ -2,7 +2,7 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.5.9-beta** (versionCode 15).
+Last updated: 2026-12-31, **0.6.0-beta** (versionCode 16).
 
 Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v2.md`.
 
@@ -19,6 +19,8 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Night mode | 0.6.0 | Built | Settings → Sound: Off / Quiet hours / On. A compressor stage inside the Balanced processor that softens loud parts and lifts quiet ones; not configured while off. Off by default. Backed up. **Compiled and unit-tested; not device-tested.** |
+| Hearing check | 0.6.0 | Built | Headphones → Add correction: 8 tones, a gentle curve saved as the custom correction "My hearing" (one for both ears). Not a medical test; the levels aren't saved. **Compiled and unit-tested; not device-tested.** |
 | Check EQify | 0.5.9 | Built | Settings → Feedback → Check EQify: what works, what to fix, Copy report. Send feedback includes the same report. **Compiled and unit-tested; not device-tested.** |
 | More music apps | 0.5.9 | Built | JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer and TIDAL added to `AppSound.APPS` (genre detection and Sound per app). **Compiled and unit-tested; not device-tested.** |
 | Undo | 0.5.7 | Built | EQ screen header, up to 10 steps: preset picks, slider drags (one per drag), Reset, "Use now". Memory only; changes from the widget, Tasker or auto-genre aren't recorded. Not device-tested. |

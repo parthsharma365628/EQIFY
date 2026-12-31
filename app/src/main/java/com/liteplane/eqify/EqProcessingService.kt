@@ -88,6 +88,9 @@ class EqProcessingService : Service() {
     private var userCapLevel = VolumeCap.DEFAULT
     private var quietOn = false
     private var quietNow = false
+    // Night mode (Batch 14 A): the setting, and what was last sent to EqEngine.
+    private var nightModeSetting = NightModeSetting.OFF
+    private var nightModeOn = false
     // What else needs the volume monitor.
     private var monitorBass = false
     private var monitorLoudness = false
@@ -375,6 +378,15 @@ class EqProcessingService : Service() {
         volumeCapLevel = level
     }
 
+    private fun updateNightMode() {
+        val on = nightModeSetting.isActive(quietNow)
+        if (on != nightModeOn) {
+            nightModeOn = on
+            ChangeLog.add(if (on) "Night mode on" else "Night mode off")
+        }
+        EqEngine.setNightMode(on)
+    }
+
     private fun observeBatch2Settings() {
         val repository = (application as EqifyApplication).repository
         serviceScope.launch {
@@ -410,11 +422,18 @@ class EqProcessingService : Service() {
                             quietNow = quiet
                             applyEffectiveCap()
                             refreshMediaVolume()
+                            updateNightMode()
                         }
                         if (!on) break
                         delay(60_000) // once a minute also follows clock and time-zone changes
                     }
                 }
+        }
+        serviceScope.launch {
+            repository.nightMode.distinctUntilChanged().collect {
+                nightModeSetting = it
+                updateNightMode()
+            }
         }
         serviceScope.launch {
             SleepTimer.state.collect {

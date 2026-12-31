@@ -117,6 +117,7 @@ class UserPreferencesRepository(private val context: Context) {
         val QUIET_HOURS_ENABLED   = booleanPreferencesKey("quiet_hours_enabled")
         val QUIET_HOURS_START     = floatPreferencesKey("quiet_hours_start")
         val QUIET_HOURS_END       = floatPreferencesKey("quiet_hours_end")
+        val NIGHT_MODE            = stringPreferencesKey("night_mode")
         val AUTOMATION_ENABLED    = booleanPreferencesKey("automation_enabled")
         val FAVORITE_PRESETS      = stringPreferencesKey("favorite_presets")
         val BALANCE               = floatPreferencesKey("balance")
@@ -257,6 +258,8 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setQuietHoursStart(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_START] = hour.toFloat() } }
     val quietHoursEnd: Flow<Int> = pref { QuietHours.normaliseHour(it[Keys.QUIET_HOURS_END], QuietHours.DEFAULT_END) }
     suspend fun setQuietHoursEnd(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_END] = hour.toFloat() } }
+    val nightMode: Flow<NightModeSetting> = pref { NightModeSetting.fromStorage(it[Keys.NIGHT_MODE]) }
+    suspend fun setNightMode(mode: NightModeSetting) { context.dataStore.edit { it[Keys.NIGHT_MODE] = mode.name } }
     /** Other apps may send automation commands only when this is on (off by default). */
     val automationEnabled: Flow<Boolean> = pref { it[Keys.AUTOMATION_ENABLED] ?: false }
     suspend fun setAutomationEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.AUTOMATION_ENABLED] = enabled } }

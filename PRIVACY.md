@@ -34,6 +34,8 @@ Your presets, favourites and customised genre curves, settings, device settings 
 
 **Safe listening.** EQify estimates your weekly listening from your volume level, on the phone only. The estimate is not included in backups and never leaves the phone.
 
+**Hearing check.** It stays on your phone. Your answers are not saved, only the final curve, which is in a backup only as a correction curve.
+
 **Check EQify.** Its report (also added to **Send feedback** emails) lists app, Android and phone versions, what is working, and which app a song was last heard from. It has no song, artist or headphone names, and is sent only if you send it.
 
 **Wear OS.** The optional watch app talks only to EQify on your paired phone, through Google Play services on your devices.

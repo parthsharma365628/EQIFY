@@ -162,6 +162,19 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Saves the hearing check's curve as a custom correction and selects it. */
+    fun saveHearingCorrection(gains: FloatArray) {
+        viewModelScope.launch {
+            try {
+                val profile = withContext(Dispatchers.IO) {
+                    customProfilesRepository.importProfile("My hearing", "Hearing check", gains)
+                }
+                selectCustomProfile(profile.id)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _importMessage.value = "Save failed: ${e.message}" }
+        }
+    }
+
     fun selectCustomProfile(id: String) {
         pendingDatasetSelection = false
         viewModelScope.launch {
@@ -327,6 +340,7 @@ fun HeadphonesScreen(
     var renameProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var deleteProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var showPasteSheet by remember { mutableStateOf(false) }
+    var showHearingCheck by remember { mutableStateOf(false) }
     var renameDraft by remember(renameProfile) { mutableStateOf(renameProfile?.displayName ?: "") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importGraphicEq(uri)
@@ -364,6 +378,13 @@ fun HeadphonesScreen(
         PasteGraphicEqSheet(
             onImport = { name, table -> vm.importPastedGraphicEq(name, table); showPasteSheet = false },
             onDismiss = { showPasteSheet = false }
+        )
+    }
+
+    if (showHearingCheck) {
+        HearingCheckSheet(
+            onSave = { vm.saveHearingCorrection(it); showHearingCheck = false },
+            onDismiss = { showHearingCheck = false }
         )
     }
 
@@ -484,7 +505,8 @@ fun HeadphonesScreen(
                 item(key = "add") {
                     AddCorrectionButton(
                         onImportFile = { picker.launch(arrayOf("text/plain")) },
-                        onPaste = { showPasteSheet = true }
+                        onPaste = { showPasteSheet = true },
+                        onHearingCheck = { showHearingCheck = true }
                     )
                 }
                 importMessage?.let { message ->
@@ -622,13 +644,14 @@ private fun SelectedHeadphoneCard(name: String, status: HeadphoneCorrectionStatu
 }
 
 @Composable
-private fun AddCorrectionButton(onImportFile: () -> Unit, onPaste: () -> Unit) {
+private fun AddCorrectionButton(onImportFile: () -> Unit, onPaste: () -> Unit, onHearingCheck: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TonalButton("Add correction", { open = true }, icon = EqIcons.Add)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = EqifyTheme.colors.surfaceHighest) {
             HpMenuItem("Import GraphicEQ or ParametricEQ file", EqIcons.FileOpen) { open = false; onImportFile() }
             HpMenuItem("Paste 10-band values", EqIcons.Paste) { open = false; onPaste() }
+            HpMenuItem("Hearing check", EqIcons.Headphones) { open = false; onHearingCheck() }
         }
     }
 }

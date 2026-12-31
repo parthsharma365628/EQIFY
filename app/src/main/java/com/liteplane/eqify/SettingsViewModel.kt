@@ -267,6 +267,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setLoudnessCompensation(enabled: Boolean) { viewModelScope.launch { repository.setLoudnessCompensation(enabled) } }
     fun setVolumeCapEnabled(enabled: Boolean) { viewModelScope.launch { repository.setVolumeCapEnabled(enabled) } }
     fun setVolumeCapLevel(value: Float) { viewModelScope.launch { repository.setVolumeCapLevel(value) } }
+    val nightMode = repository.nightMode
+    val nightModeUnsupported = EqEngine.nightModeUnsupported
+    fun setNightMode(mode: NightModeSetting) { viewModelScope.launch { repository.setNightMode(mode) } }
     val quietHoursEnabled = repository.quietHoursEnabled
     val quietHoursStart = repository.quietHoursStart
     val quietHoursEnd = repository.quietHoursEnd

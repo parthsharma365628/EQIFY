@@ -68,6 +68,8 @@ fun SettingsScreen(
     val quietEnabled by vm.quietHoursEnabled.collectAsState(initial = false)
     val quietStart by vm.quietHoursStart.collectAsState(initial = QuietHours.DEFAULT_START)
     val quietEnd by vm.quietHoursEnd.collectAsState(initial = QuietHours.DEFAULT_END)
+    val nightMode by vm.nightMode.collectAsState(initial = NightModeSetting.OFF)
+    val nightModeUnsupported by vm.nightModeUnsupported.collectAsState()
     val automationEnabled by vm.automationEnabled.collectAsState(initial = false)
     var showAutomationHelp by remember { mutableStateOf(false) }
     var showAppSound by remember { mutableStateOf(false) }
@@ -374,6 +376,33 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
                     )
                 }
+                RowDivider()
+                SettingRow(
+                    title = "Night mode",
+                    subtitle = when {
+                        nightModeUnsupported -> "Not supported on this phone."
+                        outputProtectionMode != OutputProtectionMode.BALANCED ||
+                            limiterStatus.state == LimiterDiagnosticState.FAILED ||
+                            limiterStatus.state == LimiterDiagnosticState.UNSUPPORTED ->
+                            "Needs Balanced output protection."
+                        nightMode == NightModeSetting.QUIET_HOURS && !quietEnabled -> "Turn on Quiet hours to use this."
+                        else -> "Softens loud parts and lifts quiet ones, for listening at low volume"
+                    },
+                    icon = EqIcons.Bedtime
+                )
+                SegmentedToggle(
+                    options = NightModeSetting.entries,
+                    selected = nightMode,
+                    onSelect = vm::setNightMode,
+                    label = {
+                        when (it) {
+                            NightModeSetting.OFF -> "Off"
+                            NightModeSetting.QUIET_HOURS -> "Quiet hours"
+                            NightModeSetting.ON -> "On"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                )
                 RowDivider()
                 // Stereo balance (FEATURES_BATCH4_PLAN.md S2): needs the Balanced processor.
                 BalanceRow(balance = balance, available = limiterStatus.enabled,
