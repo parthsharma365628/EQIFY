@@ -51,4 +51,5 @@ Nothing new leaves the phone. No new permission.
 | Date | Who | Change | Why |
 |---|---|---|---|
 | 2026-12-31 | Planner | Built as 0.11.0-beta. 333 unit tests pass. A, B and the new-install fix were run in a simulated Android. Not yet checked on a phone. | — |
+| 2026-12-31 | Planner | 0.11.1: the sleep timer holds audio focus for up to 8 seconds and checks whether the music stopped, instead of checking once after 1.5 seconds. On the Android 16 emulator YouTube Music needed about 2 seconds, so the volume stayed at 0. A timer shorter than its fade now ends on time. 334 unit tests pass. | Found on the emulator, and in a review of the code since 0.5.8. |
 | 2026-12-31 | Planner | Added a GitHub build (`.github/workflows/build.yml`) that runs the unit tests and builds debug APKs for each pull request. It uses no secrets. | The emulator PC has no JDK. |

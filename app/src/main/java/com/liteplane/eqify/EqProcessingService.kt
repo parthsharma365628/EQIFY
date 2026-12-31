@@ -546,7 +546,7 @@ class EqProcessingService : Service() {
                 val left = SleepTimer.minutesLeft(endsAt, now)
                 SleepTimer.publish(SleepTimer.State.Counting(endsAt, left, left))
                 val untilFade = endsAt - fade - now
-                if (untilFade <= 0) { fadeAndPause(fade); return@launch }
+                if (untilFade <= 0) { fadeAndPause(SleepTimer.fadeLength(fade, endsAt - now)); return@launch }
                 delay(minOf(untilFade, 60_000L))
             }
         }
@@ -603,7 +603,14 @@ class EqProcessingService : Service() {
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .build()
         runCatching { audio.requestAudioFocus(focus) }
-        delay(1_500)
+        // Android can take a couple of seconds to tell the player, and the player to stop.
+        // Hold the focus until the music has stopped, or it's clear that it won't.
+        delay(SleepTimer.PAUSE_CHECK_MS)
+        var waited = SleepTimer.PAUSE_CHECK_MS
+        while (audio.isMusicActive && waited < SleepTimer.PAUSE_WAIT_MS) {
+            delay(500)
+            waited += 500
+        }
         runCatching { audio.abandonAudioFocusRequest(focus) }
         if (audio.isMusicActive) {
             // Restoring now would blast the music, so leave it at 0 and say why.

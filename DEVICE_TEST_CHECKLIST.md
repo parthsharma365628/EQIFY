@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.11.0)
+# Device test checklist (0.5.1 to 0.11.1)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -110,6 +110,7 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Settings → search → type "treble" → Overall tone. Settings scrolls to it.
 - [ ] Turn on bass boost and overall tone, then open Settings → Sound → What's changing your sound. Turn each one off there.
 - [ ] On a new install, Home says "No headphones chosen". Connect headphones EQify doesn't know: no correction is used until you pick one.
+- [ ] Let a 15-minute sleep timer run out while music plays (0.11.1). The music pauses, and the volume goes back to where it was.
 - [ ] Rename one of your presets after moving a slider, then tap Undo. The new name stays.
 
 ## Found

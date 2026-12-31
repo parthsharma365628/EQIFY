@@ -499,6 +499,7 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - Settings search: rows built on `SettingRow` are found by themselves. Give any other kind of settings row `Modifier.findable(title)`. A key in `SettingsSearch.SYNONYMS` must be the exact row title.
 - A new feature that changes the sound or volume gets an entry in `ActiveSound`.
 - The selected headphone is blank until one is chosen. Never use a real model as a default.
+- The sleep timer keeps audio focus until `isMusicActive` is false or `PAUSE_WAIT_MS` passes. Players can take seconds to stop.
 - Undo snapshots hold preset names, so a rename or delete must also update `undoStack`.
 - `EqState.extraLayer` (loudness compensation plus overall tone) is the layer both EQ paths add after bass. A new always-on tone layer belongs there. Never put it in the slider values.
 - `setConnectVolume` in the service is the one place that sets volume when an output connects.

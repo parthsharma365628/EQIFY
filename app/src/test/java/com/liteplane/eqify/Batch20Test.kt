@@ -66,4 +66,11 @@ class Batch20Test {
         stack.edit { ToneUndo.deleted(it, "Ours") }
         assertEquals(ToneSnapshot("Custom", listOf(1f), unsaved = true, manual = true), stack.pop())
     }
+
+    @Test fun aShortTimerIsNotLongerThanItsFade() {
+        assertEquals(60_000L, SleepTimer.fadeLength(300_000L, 60_000L))
+        assertEquals(30_000L, SleepTimer.fadeLength(30_000L, 30_000L))
+        assertEquals(30_000L, SleepTimer.fadeLength(30_000L, 45_000L))
+        assertEquals(SleepTimer.SHORT_FADE_MS, SleepTimer.fadeLength(300_000L, -20L))
+    }
 }

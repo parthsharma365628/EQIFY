@@ -19,6 +19,12 @@ object SleepTimer {
     private const val MAX_MINUTES = 240
     /** Quick fade when stopping at the end of a track. */
     const val SHORT_FADE_MS = 3_000L
+    /** A timer shorter than the fade fades for the time that is left, so it still ends on time. */
+    fun fadeLength(chosenMs: Long, leftMs: Long): Long = leftMs.coerceIn(SHORT_FADE_MS, maxOf(chosenMs, SHORT_FADE_MS))
+
+    /** After asking the player to pause: the first look, and when to give up. */
+    const val PAUSE_CHECK_MS = 1_500L
+    const val PAUSE_WAIT_MS = 8_000L
     const val END_OF_TRACK = -1
     val CHOICES = listOf(15, 30, 45, 60)
 
