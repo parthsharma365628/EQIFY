@@ -44,13 +44,20 @@ object SettingsSearch {
         "Show the tour again" to "help tutorial onboarding intro"
     )
 
-    /** Every word typed must start a word in the entry. Matches in the title come first. */
+    /** Every word typed must start a word in the entry. A title that starts with it comes first, then other titles. */
     fun find(query: String, entries: List<Entry>): List<Entry> {
         val words = split(query)
         if (words.isEmpty()) return emptyList()
         fun hits(text: String) = split(text).let { have -> words.all { w -> have.any { it.startsWith(w) } } }
         return entries.filter { hits(listOf(it.title, it.subtitle.orEmpty(), it.group, SYNONYMS[it.title].orEmpty()).joinToString(" ")) }
-            .sortedBy { if (hits(it.title)) 0 else if (hits(it.title + " " + SYNONYMS[it.title].orEmpty())) 1 else 2 }
+            .sortedBy {
+                when {
+                    split(it.title).first().startsWith(words.first()) && hits(it.title) -> 0
+                    hits(it.title) -> 1
+                    hits(it.title + " " + SYNONYMS[it.title].orEmpty()) -> 2
+                    else -> 3
+                }
+            }
     }
 
     private fun split(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.isNotEmpty() }

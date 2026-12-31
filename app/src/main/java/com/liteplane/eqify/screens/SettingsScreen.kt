@@ -102,13 +102,15 @@ fun SettingsScreen(
     var showWhatsNew by remember { mutableStateOf(false) }
     if (showWhatsNew) WhatsNewSheet(WhatsNew.since(0), onDismiss = { showWhatsNew = false })
     var showActiveSound by remember { mutableStateOf(false) }
-    val activeSound = ActiveSound.items(ActiveSound.Facts(
+    val soundFacts = ActiveSound.Facts(
         eqOn = isEqEnabled, preset = soundPreset, bassDb = soundBass, toneTilt = toneTilt,
         correctionActive = !SoundLayers.isFlat(soundCorrection.toList()),
         loudnessCompensation = loudnessCompensation, nightMode = nightMode,
         balancedRunning = limiterStatus.enabled, balance = balance, forceMono = forceMono,
         volumeLimit = volumeCapLevel.takeIf { volumeCapEnabled }, quietHours = quietEnabled
-    ))
+    )
+    val activeSound = ActiveSound.items(soundFacts)
+    val extrasBefore by vm.extrasBefore.collectAsState()
     var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
     val headphoneAutoDetect   by vm.headphoneAutoDetect.collectAsState(initial = true)
@@ -270,8 +272,9 @@ fun SettingsScreen(
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
     if (showLicencesSheet) LicencesSheet(onDismiss = { showLicencesSheet = false })
 
-    if (showActiveSound) ActiveSoundSheet(activeSound, eqOn = isEqEnabled, onOff = vm::turnOff,
-        onDismiss = { showActiveSound = false })
+    if (showActiveSound) ActiveSoundSheet(activeSound, eqOn = isEqEnabled, onOff = { vm.forgetExtrasUndo(); vm.turnOff(it) },
+        onAllOff = { vm.turnExtrasOff(soundFacts) }, onUndo = (vm::undoExtrasOff).takeIf { extrasBefore != null },
+        onDismiss = { showActiveSound = false; vm.forgetExtrasUndo() })
 
     // ── Search (FEATURES_BATCH20_PLAN.md A) ───────────────────────────
     var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -914,11 +917,18 @@ private fun SafeListeningInfoSheet(onReset: () -> Unit, onDismiss: () -> Unit) {
 
 /** Everything on top of the preset, each with its own off switch (FEATURES_BATCH20_PLAN.md B). */
 @Composable
-private fun ActiveSoundSheet(items: List<ActiveSound.Item>, eqOn: Boolean, onOff: (ActiveSound.Off) -> Unit, onDismiss: () -> Unit) {
+private fun ActiveSoundSheet(items: List<ActiveSound.Item>, eqOn: Boolean, onOff: (ActiveSound.Off) -> Unit,
+                             onAllOff: () -> Unit, onUndo: (() -> Unit)?, onDismiss: () -> Unit) {
     EqSheet(
         title = "What's changing your sound",
         subtitle = if (eqOn) "Everything that is on right now." else "EQify is paused, so your music plays without EQ.",
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        actions = {
+            if (onUndo != null) TextAction("Undo", onUndo)
+            // Volume limits stay on: they protect hearing.
+            else if (ActiveSound.extras(items).size > 1) TextAction("Turn sound extras off", onAllOff)
+            PrimaryButton("Done", onDismiss)
+        }
     ) {
         items.forEach { item ->
             SettingRow(title = item.title, subtitle = item.detail, trailing = item.off?.let { off ->

@@ -156,6 +156,7 @@ object HeadphoneDetector {
         // 2. Wired and unnamed devices can't be matched: ask (then remember the answer).
         val name = out.productName
         if (out.kind == AudioOutputKind.WIRED || name.isNullOrBlank()) {
+            dropOtherDevicesCorrection(out)
             _prompt.value = Prompt.Unknown(out)
             return
         }
@@ -172,9 +173,23 @@ object HeadphoneDetector {
                 applyDataset(match.model)
                 _prompt.value = Prompt.AutoSelected(out, match.model, before)
             }
-            is HeadphoneMatcher.Result.Likely -> _prompt.value = Prompt.Suggest(out, match.model)
-            HeadphoneMatcher.Result.None -> _prompt.value = Prompt.Unknown(out)
+            is HeadphoneMatcher.Result.Likely -> { dropOtherDevicesCorrection(out); _prompt.value = Prompt.Suggest(out, match.model) }
+            HeadphoneMatcher.Result.None -> { dropOtherDevicesCorrection(out); _prompt.value = Prompt.Unknown(out) }
         }
+    }
+
+    /**
+     * New headphones play without a correction until the user picks a model, instead of with another
+     * pair's. That pair's own choice is remembered first, so it comes back when it reconnects.
+     */
+    private suspend fun dropOtherDevicesCorrection(out: Output) {
+        val selection = repository.headphoneCorrectionSelection.first()
+        val choices = repository.deviceChoices.first()
+        val owner = CorrectionRules.ownerElsewhere(selection, out.key, choices, repository.deviceProfiles.first().keys) ?: return
+        if (owner !in choices && selection is HeadphoneCorrectionSelection.Dataset)
+            repository.setDeviceChoice(owner, DeviceChoice.Dataset(selection.name))
+        repository.selectNoCorrection()
+        ChangeLog.add("No headphone correction on ${out.displayName} yet")
     }
 
     private suspend fun applyDataset(name: String) {

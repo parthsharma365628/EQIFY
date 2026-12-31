@@ -18,6 +18,8 @@ class Batch20Test {
     @Test fun titleMatchesComeFirst() {
         assertEquals(listOf("Night mode", "Quiet hours"), find("night"))
         assertEquals(listOf("Volume limit", "Quiet hours"), find("  VOLUME "))
+        val more = listOf(SettingsSearch.Entry("Ease bass at high volume", null, "Sound")) + rows
+        assertEquals("Volume limit", SettingsSearch.find("vol", more).first().title)
     }
 
     @Test fun findsByOtherWordsAndNeedsEveryWord() {

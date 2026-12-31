@@ -25,6 +25,10 @@ object ActiveSound {
     /** What "Turn off" does. Null in [Item.off] means there is nothing to turn off from here. */
     enum class Off { BASS, TONE, LOUDNESS, NIGHT, BALANCE, MONO, VOLUME_LIMIT, QUIET_HOURS }
 
+    /** "Turn all off" leaves the volume limits alone: they protect hearing, they don't colour the sound. */
+    val EXTRAS = listOf(Off.BASS, Off.TONE, Off.LOUDNESS, Off.NIGHT, Off.BALANCE, Off.MONO)
+    fun extras(items: List<Item>): List<Off> = items.mapNotNull { it.off }.filter { it in EXTRAS }
+
     data class Item(val title: String, val detail: String, val off: Off?)
 
     fun items(f: Facts): List<Item> = buildList {

@@ -680,7 +680,7 @@ private fun SelectedHeadphoneCard(
             if (comparing) {
                 SegmentedToggle(
                     options = listOf(false, true), selected = muted, onSelect = EqState::setCorrectionMuted,
-                    label = { if (it) "Without" else "With correction" }, modifier = Modifier.fillMaxWidth()
+                    label = { if (it) "Without" else "With" }, modifier = Modifier.fillMaxWidth()
                 )
                 Text("Both play at the same loudness. Nothing is saved.",
                     style = MaterialTheme.typography.bodySmall, color = c.textMuted)

@@ -8,6 +8,7 @@ object WhatsNew {
     data class Item(val versionCode: Int, val title: String, val detail: String)
 
     val ITEMS = listOf(
+        Item(27, "Turn sound extras off", "Settings, Sound, What's changing your sound: one tap, with Undo"),
         Item(26, "Hear your headphone correction", "Headphones: compare the sound with and without it"),
         Item(26, "What each preset does", "A few plain words under every preset"),
         Item(24, "Search in Settings", "Tap the search button at the top"),

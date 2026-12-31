@@ -315,6 +315,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             ActiveSound.Off.QUIET_HOURS -> setQuietHoursEnabled(false)
         }
     }
+    private val _extrasBefore = MutableStateFlow<ActiveSound.Facts?>(null)
+    /** What "Turn all off" replaced, for Undo; null when there is nothing to undo. */
+    val extrasBefore = _extrasBefore.asStateFlow()
+
+    fun turnExtrasOff(facts: ActiveSound.Facts) {
+        val on = ActiveSound.extras(ActiveSound.items(facts))
+        if (on.isEmpty()) return
+        _extrasBefore.value = facts
+        on.forEach(::turnOff)
+    }
+
+    fun undoExtrasOff() {
+        val before = _extrasBefore.value ?: return
+        _extrasBefore.value = null
+        ActiveSound.extras(ActiveSound.items(before)).forEach {
+            when (it) {
+                ActiveSound.Off.BASS -> viewModelScope.launch { DeviceSoundCoordinator.setBass(before.bassDb) }
+                ActiveSound.Off.TONE -> setToneTilt(before.toneTilt)
+                ActiveSound.Off.LOUDNESS -> setLoudnessCompensation(true)
+                ActiveSound.Off.NIGHT -> setNightMode(before.nightMode)
+                ActiveSound.Off.BALANCE -> setBalance(before.balance)
+                ActiveSound.Off.MONO -> setForceMono(true)
+                ActiveSound.Off.VOLUME_LIMIT, ActiveSound.Off.QUIET_HOURS -> Unit
+            }
+        }
+    }
+    fun forgetExtrasUndo() { _extrasBefore.value = null }
     fun setHaptics(enabled: Boolean) { viewModelScope.launch { repository.setHaptics(enabled) } }
     fun setMiniSpectrum(enabled: Boolean) { viewModelScope.launch { repository.setMiniSpectrum(enabled) } }
     fun setDeviceVolumeMemory(enabled: Boolean) { viewModelScope.launch { repository.setDeviceVolumeMemory(enabled) } }

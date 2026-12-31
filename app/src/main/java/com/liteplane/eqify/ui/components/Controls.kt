@@ -16,6 +16,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -122,16 +125,19 @@ fun <T> SegmentedToggle(
                     .clip(PillShape)
                     .background(bg)
                     .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) { onSelect(option) }
-                    .padding(horizontal = EqSpacing.s),
+                    .padding(horizontal = if (options.size > 3) 2.dp else EqSpacing.s),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
+                // With large text, "70%" must shrink a little rather than turn into "7…".
+                val style = MaterialTheme.typography.labelLarge.condensed().tabular()
+                BasicText(
                     label(option),
-                    style = MaterialTheme.typography.labelLarge.condensed().tabular(),
-                    color = fg,
+                    style = style,
+                    color = { fg },
                     maxLines = 1,
                     softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.6f, maxFontSize = style.fontSize, stepSize = 0.5.sp)
                 )
             }
         }

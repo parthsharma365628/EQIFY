@@ -186,7 +186,9 @@ fun HomeScreen(
             activePreset = activePreset,
             serviceRunning = serviceRunning,
             onToggleEq = { viewModel.setEqEnabled(it) },
-            headphoneName = selectedHeadphone.ifBlank { NO_HEADPHONES },
+            // An imported correction isn't for the last model that was picked.
+            headphoneName = (correctionStatus as? HeadphoneCorrectionStatus.Imported)?.displayName
+                ?: selectedHeadphone.ifBlank { NO_HEADPHONES },
             correctionStatus = correctionStatus,
             onHeadphoneClick = onNavigateToHeadphones,
             bassLevel = bassLevel,
@@ -597,7 +599,7 @@ private fun headphoneStatus(status: HeadphoneCorrectionStatus, headphoneName: St
         if (status.headphoneName == headphoneName) HeadphoneStatusUi("Saved", StatusKind.SUCCESS, "Using saved gain values") else null
     is HeadphoneCorrectionStatus.Failed ->
         if (status.headphoneName == headphoneName) HeadphoneStatusUi("Failed", StatusKind.ERROR, status.message) else null
-    is HeadphoneCorrectionStatus.Imported -> HeadphoneStatusUi("Imported", StatusKind.ACTIVE, "Using imported correction: ${status.displayName}")
+    is HeadphoneCorrectionStatus.Imported -> HeadphoneStatusUi("Imported", StatusKind.ACTIVE, "Using your imported correction")
     is HeadphoneCorrectionStatus.ImportFailed -> HeadphoneStatusUi("Failed", StatusKind.ERROR, status.message)
     is HeadphoneCorrectionStatus.NotOnHeadphones ->
         HeadphoneStatusUi("Off", StatusKind.NEUTRAL, "${status.outputName}: no headphone correction")
