@@ -15,8 +15,7 @@ EQify work for more people. Neither one changes the sound.
 
 - Best done first: sections 0 to 9 of `DEVICE_TEST_CHECKLIST.md`. A and B are safe to build before that.
 - `.\scripts\build.ps1 test` passes on the current tree.
-- **Check each package name** by opening `https://play.google.com/store/apps/details?id=<package>`.
-  Leave out any that doesn't open the right app. Only JioSaavn's and TIDAL's were seen in a search so far.
+- **Package names:** all six were checked on Google Play on 2026-12-31.
 
 ## Shared paths and how features stay apart
 
@@ -117,3 +116,8 @@ These change the sound, so they need the checklist finished first.
 
 | Date | Who | Change | Why |
 |---|---|---|---|
+| 2026-12-31 | Planner | All six package names checked on Google Play. | They open the right apps. |
+| 2026-12-31 | Planner | `HealthCheckSheet` takes `notificationAccess`, `limiterText` (from `outputProtectionStatus`) and `onTurnOn` as parameters from `SettingsScreen`; those helpers stay private there. Protection counts as OK unless the limiter state is `FAILED` or `UNSUPPORTED` while the mode is Balanced. | One wording, no moved code. |
+| 2026-12-31 | Planner | `SettingsScreen` already refreshes notification access on `ON_RESUME`. Hang the other refreshed facts (battery, old build) on the same kind of observer in the sheet. | No second mechanism. |
+| 2026-12-31 | Planner | "Copy report" and `feedbackTemplate()` share one `report()`; the version lines move into it, not duplicated. | One text to keep right. |
+| 2026-12-31 | Builder | Built as 0.5.9-beta. 296 tests pass and the debug build compiles. Not yet checked on a phone. | — |

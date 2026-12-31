@@ -2,7 +2,7 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.5.8-beta** (versionCode 14).
+Last updated: 2026-12-31, **0.5.9-beta** (versionCode 15).
 
 Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v2.md`.
 
@@ -19,10 +19,12 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Check EQify | 0.5.9 | Built | Settings → Feedback → Check EQify: what works, what to fix, Copy report. Send feedback includes the same report. **Compiled and unit-tested; not device-tested.** |
+| More music apps | 0.5.9 | Built | JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer and TIDAL added to `AppSound.APPS` (genre detection and Sound per app). **Compiled and unit-tested; not device-tested.** |
 | Undo | 0.5.7 | Built | EQ screen header, up to 10 steps: preset picks, slider drags (one per drag), Reset, "Use now". Memory only; changes from the widget, Tasker or auto-genre aren't recorded. Not device-tested. |
 | Tune by ear | 0.5.8 | Built | EQ screen menu: 5 A-or-B choices (bass, treble, mids, then finer bass and treble), random A/B order, Match loudness on during the quiz. Result shown as unsaved changes; Save keeps it (a genre's curve, for customisable genres). One undo step. **Compiled and unit-tested; not device-tested.** |
 | Export as GraphicEQ | 0.5.6 | Built | Share sheet (EQ and Headphones screens) → "Save GraphicEQ": one `GraphicEQ:` line for Wavelet, Equalizer APO and others. Tone + correction + bass (per the include ticks) via `combineGains`; no loudness, level match or protection. 8 points plus 20 Hz and 20 kHz edges, so close, not exact. **Compiled and unit-tested; not device-tested.** |
-| Sound per app | 0.5.5 | Built | Settings → Sound → Sound per app: a preset per playing app (Spotify, YouTube Music, YouTube, Apple Music and the five podcast apps). A device preset wins; manual changes win over both. Reuses the fixed-preset path. Backed up; follows preset rename and delete. **Compiled and unit-tested; not device-tested.** |
+| Sound per app | 0.5.5 | Built | Settings → Sound → Sound per app: a preset per playing app (Spotify, YouTube Music, YouTube, Apple Music, JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer, TIDAL, Pocket Casts, AntennaPod, Podcast Addict, Castbox and Audible). A device preset wins; manual changes win over both. Reuses the fixed-preset path. Backed up; follows preset rename and delete. **Compiled and unit-tested; not device-tested.** |
 | Learn genre from your fixes | 0.5.4 | Built | `ArtistLearning.kt`: 2 or more agreeing per-track fixes for an artist (more than all other fixes combined) set that genre for their other songs. Home shows "Learned from your fixes". Reads the existing correction table; no schema change, no setting. A track's own fix still wins. **Compiled and unit-tested; not device-tested.** |
 | Podcast and audiobook detection | 0.5.3 | Built | `SpokenAudio.kt`: podcast apps (Pocket Casts, AntennaPod, Podcast Addict, Castbox, Audible), playback speed, or a 30+ minute track with no music keyword. Uses the existing Podcast curve; skips Last.fm and iTunes. Speed and length read from the media session once per track. **Not device-tested; build and tests not run (no JDK on this machine at the time).** |
 | Automatic genre detection | 0.1 | Device-validated (earlier path); **app-scoped coordinator emulator-checked** (2026-11-27, 0.5.0-beta debug, after the package rename) | Chain: user correction → local detector → optional Last.fm → iTunes. The Node backend step is **off in release builds** (no `https` URL configured). |

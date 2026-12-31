@@ -18,6 +18,11 @@
          reads EQify's own audio output, not the microphone. Asked only when the analyser opens. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Check EQify looks for an old test build (the old app ID, not a component). -->
+    <queries>
+        <package android:name="com.example.eqify" />
+    </queries>
+
     <application
         android:name=".EqifyApplication"
         android:allowBackup="true"

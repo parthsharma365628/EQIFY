@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.5.8)
+# Device test checklist (0.5.1 to 0.5.9)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -47,6 +47,15 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] EQ screen → menu → Tune by ear. A and B sound different at the same loudness.
 - [ ] Finish all steps. The sliders move and the message says to tap Save. Cancel restores the old sound.
 - [ ] Change the song halfway through. A and B still sound different, and the sliders don't move until the end.
+
+## 10. Check EQify (0.5.9)
+- [ ] Turn off notification access. Settings → Feedback → Check EQify shows a warning for song detection. Tap Fix, turn it on, come back: it's a tick.
+- [ ] Play a song. The check names the app it heard it from.
+- [ ] Tap Copy report and paste it somewhere. It has no song or artist names. Send feedback shows the same report.
+
+## 11. More music apps (0.5.9)
+- [ ] Play one song in each of JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer and TIDAL that you have. Home shows the right title and artist.
+- [ ] Sound per app lists them.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

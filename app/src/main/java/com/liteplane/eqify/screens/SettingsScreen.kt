@@ -71,6 +71,7 @@ fun SettingsScreen(
     val automationEnabled by vm.automationEnabled.collectAsState(initial = false)
     var showAutomationHelp by remember { mutableStateOf(false) }
     var showAppSound by remember { mutableStateOf(false) }
+    var showHealthCheck by remember { mutableStateOf(false) }
     val appPresets by vm.appPresets.collectAsState(initial = emptyMap())
     val customPresetNames by vm.customPresetNames.collectAsState(initial = emptyList())
     val balance by vm.balance.collectAsState(initial = 0f)
@@ -219,6 +220,15 @@ fun SettingsScreen(
     }
     if (showAutomationHelp) AutomationHelpSheet(onDismiss = { showAutomationHelp = false })
     if (showAppSound) AppSoundSheet(appPresets, customPresetNames, onSet = vm::setAppPreset, onDismiss = { showAppSound = false })
+    if (showHealthCheck) HealthCheckSheet(
+        eqOn = isEqEnabled,
+        mode = outputProtectionMode,
+        limiter = limiterStatus.state,
+        limiterText = outputProtectionStatus(outputProtectionMode, limiterStatus),
+        notificationAccess = isPermissionGranted,
+        onTurnOn = { vm.setEqEnabled(true) },
+        onDismiss = { showHealthCheck = false }
+    )
     if (showSafeListeningInfo) SafeListeningInfoSheet(onReset = { vm.resetListeningDose(); showSafeListeningInfo = false },
         onDismiss = { showSafeListeningInfo = false })
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
@@ -571,6 +581,14 @@ fun SettingsScreen(
 
             Group("Feedback") {
                 SettingRow(
+                    title = "Check EQify",
+                    subtitle = "See what's working and what to fix",
+                    icon = EqIcons.CheckCircle,
+                    onClick = { showHealthCheck = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
+                RowDivider()
+                SettingRow(
                     title = "Send feedback",
                     subtitle = "Opens your email app — bug reports and ideas welcome",
                     icon = EqIcons.Share,
@@ -579,7 +597,9 @@ fun SettingsScreen(
                             if (BuildConfig.FEEDBACK_EMAIL.isNotBlank())
                                 putExtra(Intent.EXTRA_EMAIL, arrayOf(BuildConfig.FEEDBACK_EMAIL))
                             putExtra(Intent.EXTRA_SUBJECT, "EQify ${BuildConfig.VERSION_NAME} feedback")
-                            putExtra(Intent.EXTRA_TEXT, feedbackTemplate())
+                            putExtra(Intent.EXTRA_TEXT, feedbackTemplate(healthFacts(context, isEqEnabled,
+                                outputProtectionMode, limiterStatus.state,
+                                outputProtectionStatus(outputProtectionMode, limiterStatus), isPermissionGranted)))
                         }
                         runCatching { context.startActivity(Intent.createChooser(mail, "Send feedback")) }
                     }
@@ -1040,16 +1060,14 @@ private fun LicencesSheet(onDismiss: () -> Unit) {
 // ── Helpers ───────────────────────────────────────────────────────────
 
 /** Pre-filled so bug reports say which build and phone they came from. */
-private fun feedbackTemplate(): String = buildString {
+private fun feedbackTemplate(facts: HealthCheck.Facts): String = buildString {
     appendLine("What happened, or what would you like?")
     appendLine()
     appendLine()
     appendLine("Music app and headphones used:")
     appendLine()
     appendLine("---")
-    appendLine("EQify ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-    appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-    append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}")
+    append(HealthCheck.report(facts, versionLines()))
 }
 
 private fun isNotificationServiceEnabled(context: Context): Boolean {

@@ -8,10 +8,15 @@ import android.os.Build
  * EQify actually does (see MediaListenerService.SUPPORTED_PACKAGES).
  */
 object NotificationAccessInfo {
-    const val WHAT_EQIFY_DOES =
+    val WHAT_EQIFY_DOES =
         "Android describes this access broadly (read, dismiss and reply). EQify only reads the song " +
-            "title and artist from Spotify, YouTube Music, YouTube and Apple Music. It never reads, " +
+            "title and artist from ${appNames()}. It never reads, " +
             "dismisses or replies to any other notification."
+
+    private fun appNames(): String {
+        val names = AppSound.APPS.map { it.second }
+        return names.dropLast(1).joinToString(", ") + " and " + names.last()
+    }
 
     /** Android 13+ blocks this switch for apps installed outside a store until the user allows it. */
     val restrictedSettingsHint: String?

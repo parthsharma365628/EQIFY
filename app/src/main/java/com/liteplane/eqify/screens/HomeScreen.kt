@@ -307,7 +307,7 @@ private fun NowPlayingCard(
                 }
                 Column {
                     Text("Waiting for music", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Text("Play something in Spotify, YouTube Music, YouTube or Apple Music.",
+                    Text("Play something in Spotify, YouTube Music, JioSaavn or another supported app.",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }

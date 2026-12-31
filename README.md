@@ -34,8 +34,9 @@ Send bugs and ideas from **Settings → Send feedback**. See
    Android's dialog says the app could read, dismiss and reply to
    notifications, because that's how Android describes this one permission.
    EQify only reads the song title and artist from Spotify, YouTube Music,
-   YouTube and Apple Music. It never reads, dismisses or replies to any
-   other notification. You can skip it: presets, headphone correction and
+   YouTube, Apple Music, JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer,
+   TIDAL, Pocket Casts, AntennaPod, Podcast Addict, Castbox and Audible.
+   It never reads, dismisses or replies to any other notification. You can skip it: presets, headphone correction and
    bass still work.
 5. **If the notification access switch is greyed out** (Android 13 and
    later): open **Settings → Apps → EQify**, tap the **⋮** menu, choose

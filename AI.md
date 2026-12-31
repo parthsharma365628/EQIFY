@@ -42,7 +42,7 @@ EQIFY/
 │     │  ├─ EqProfileManager.kt, UserPreferencesRepository.kt, GenreCurveOverrides.kt, GenreStrength.kt
 │     │  ├─ DeviceProfiles.kt, DeviceSoundCoordinator.kt, SoundLayers.kt
 │     │  ├─ VolumeBass.kt, VolumeFeatures.kt (cap, loudness), SleepTimer.kt (+ automation commands)
-│     │  ├─ QuietHours.kt, TasteQuiz.kt
+│     │  ├─ QuietHours.kt, TasteQuiz.kt, HealthCheck.kt
 │     │  ├─ SpectrumSource.kt, Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
 │     │  ├─ Batch4Android.kt (status hub, safe-listening alerts, Bass and Sleep tiles)
 │     │  ├─ BackupCodec.kt, NotificationControls.kt, ExternalControls.kt (shortcuts, Tasker)
@@ -56,7 +56,7 @@ EQIFY/
 │     │  ├─ HeadphoneDetector.kt, HeadphoneMatcher.kt, DeviceHeadphoneMemory.kt
 │     │  ├─ HomeViewModel.kt, SettingsViewModel.kt, EqTestTonePlayer.kt (+ ToneGenerator)
 │     │  ├─ screens/{Home,Eq,Headphones,Settings}Screen.kt, AppearanceSettings, DeviceSettings,
-│     │  │   WeekInSound, HomeTools (sleep, test sound, changes), SpectrumSheet
+│     │  │   WeekInSound, HomeTools (sleep, test sound, changes), SpectrumSheet, HealthCheckSheet
 │     │  ├─ ui/theme/{Theme,Palette,ThemeSettings,Type,Dimens,Contrast}.kt
 │     │  └─ ui/components/{EqIcons,Containers,Controls,ToneCurve,LayeredCurve,Overlays,Motion,ComponentPreviews}.kt
 │     ├─ test/java/com/liteplane/eqify/ # JVM unit tests (226)
@@ -352,6 +352,7 @@ and static Pages models.
 - **Sound layers:** `SoundLayers.kt` (pure layers and plain-language summary) and `ui/components/LayeredCurve.kt`. Used on the Headphones card, in EQ overflow → Show sound layers, and in the device sheet.
 - **GraphicEQ export (0.5.6):** `GraphicEqExporter.kt` (pure, `Locale.ROOT`) writes `ShareDraft.graphicEqGains`, which is tone + correction + bass summed by `EqProfileManager.combineGains` and nothing else (never loudness, level match or protection). `ShareProfileDialog`'s new last parameter `onSaveGraphicEq` shows the action only when set. Reads back through `GraphicEqImporter`.
 - **Sound per app (0.5.5):** `AppSound.kt`. Precedence: manual change, then the device preset, then the app preset, then genre. `AppSound.fixedPreset` feeds the same `fixedPreset` slot in `EqProcessingService` (renamed from `devicePreset` inside that file only; `EffectiveSound.devicePreset` keeps its name). `AppSound.APPS` is the one package list the listener uses. Stored as `app_presets` (`v1:` codec), backed up as the `appPresets` field like device profiles, and followed through preset rename and delete.
+- **Check EQify (0.5.9):** `HealthCheck.kt` (pure) and `screens/HealthCheckSheet.kt`. It only reads (its one fix that writes is ending A/B compare). The sheet and Send feedback share `HealthCheck.report`; never put song, artist or headphone names in `Facts`.
 - **Per-device sound:** `DeviceProfiles.kt` (model, codec, resolver), `DeviceSoundCoordinator.kt` and `screens/DeviceSettings.kt`.
   - The coordinator owns the effective bass (`EqState.bassBoostLevel`) and publishes effective auto-genre, device preset and strength to the EQ service.
   - Precedence: manual change this session, then the device setting, then the default. A device with its own Sound setting ends a manual override when it connects.

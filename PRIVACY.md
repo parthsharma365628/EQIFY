@@ -1,12 +1,12 @@
 # EQify privacy policy
 
-_Last updated: 27 November 2026. Applies to EQify for Android, version 0.1.0-beta and later, and the optional Wear OS app._
+_Last updated: 31 December 2026. Applies to EQify for Android, version 0.1.0-beta and later, and the optional Wear OS app._
 
 EQify is an equalizer. It works on your phone and has no accounts. This page says what leaves your phone, and why.
 
 ## What EQify reads on your phone
 
-- **Now playing (only if you turn on Song detection and grant Notification Access).** EQify reads the song title and artist from the media notifications of supported music apps (Spotify, YouTube Music, YouTube, Apple Music). It ignores all other notifications.
+- **Now playing (only if you turn on Song detection and grant Notification Access).** EQify reads the song title and artist from the media notifications of supported music apps (Spotify, YouTube Music, YouTube, Apple Music, JioSaavn, Gaana, Amazon Music, SoundCloud, Deezer, TIDAL, Pocket Casts, AntennaPod, Podcast Addict, Castbox and Audible). It ignores all other notifications.
 - **Connected audio device.** The name and type of your Bluetooth, USB or wired output are used to pick a headphone correction. They stay on your phone.
 
 ## What is sent, and to whom
@@ -33,6 +33,8 @@ Your presets, favourites and customised genre curves, settings, device settings 
 **Live spectrum.** When you tap the small spectrum at the top of Home, EQify asks for the "Record audio" permission. Android requires it to read an app's own audio output. EQify reads only what is playing, only while the Home screen or the spectrum view is open. It never uses the microphone, and never saves or sends audio.
 
 **Safe listening.** EQify estimates your weekly listening from your volume level, on the phone only. The estimate is not included in backups and never leaves the phone.
+
+**Check EQify.** Its report (also added to **Send feedback** emails) lists app, Android and phone versions, what is working, and which app a song was last heard from. It has no song, artist or headphone names, and is sent only if you send it.
 
 **Wear OS.** The optional watch app talks only to EQify on your paired phone, through Google Play services on your devices.
 
