@@ -35,6 +35,12 @@ Robolectric, Android 8, 12, 14 and 15, with the real service. Kept outside the r
 - Sentry 7.14.0 → 7.22.6: its old native library wasn't aligned for phones with 16 KB memory pages. No new permissions. Crash capture itself still needs a device check.
 - Lint has no errors now. The 15 "needs API 28" reports were false alarms: the effect is only created on Android 9+.
 
+## E. Sleep countdown and watch (0.7.2)
+
+- `SleepTimer.State.Counting` carries the minutes left. It used to publish an equal value each minute, which a StateFlow drops, so the countdown outside the app stayed at its first number. The timer itself always ended on time.
+- The phone tells the watch whether EQify is running. If not, the watch buttons are off and it says to open EQify on the phone.
+- A status the phone couldn't store is sent again with the next change.
+
 ## Privacy
 
 EQify now ignores more notifications than before. Nothing new leaves the phone.
@@ -45,5 +51,6 @@ EQify now ignores more notifications than before. Nothing new leaves the phone.
 
 | Date | Who | Change | Why |
 |---|---|---|---|
+| 2026-12-31 | Planner | Added section E, built as 0.7.2-beta (versionCode 20). | Found while checking the watch app. |
 | 2026-12-31 | Planner | Added section D after the first commit. | The cloud work so far had only built debug versions. |
 | 2026-12-31 | Planner | Built as 0.7.1-beta. 313 unit tests pass. Not yet checked on a phone. | — |

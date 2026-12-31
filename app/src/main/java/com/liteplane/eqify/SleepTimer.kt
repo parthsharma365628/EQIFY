@@ -17,8 +17,11 @@ object SleepTimer {
 
     sealed interface State {
         data object Off : State
-        /** [endsAtElapsed] is on the SystemClock.elapsedRealtime clock. */
-        data class Counting(val endsAtElapsed: Long, val minutes: Int) : State
+        /**
+         * [endsAtElapsed] is on the SystemClock.elapsedRealtime clock. [left] makes each minute a
+         * new value: a StateFlow drops equal ones, which froze the countdown outside the app.
+         */
+        data class Counting(val endsAtElapsed: Long, val minutes: Int, val left: Int = minutes) : State
         data object UntilTrackEnds : State
         data object Fading : State
         /** The player ignored the pause request, so the volume was left at 0. */

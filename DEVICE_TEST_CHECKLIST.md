@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.7.1)
+# Device test checklist (0.5.1 to 0.7.2)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -82,6 +82,11 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Play a song, force stop EQify, then open it. Home shows the song that is already playing, without skipping.
 - [ ] While music plays, let YouTube or Spotify post an alert (a new video, an offer). Home keeps showing the song.
 - [ ] Check that each of your music apps is still detected.
+
+## 17. Sleep countdown and watch (0.7.2)
+- [ ] Start a 15-minute sleep timer. After two minutes, the notification and the widget show fewer minutes.
+- [ ] If you have a Wear OS watch: install the watch app from the same build type as the phone app. Pause, Bass and Sleep each work.
+- [ ] Stop EQify on the phone. The watch buttons turn off and it says to open EQify on your phone.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

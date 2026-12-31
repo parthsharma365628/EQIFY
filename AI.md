@@ -490,3 +490,8 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NotHeadphones means the output is not headphones. Correction is suppressed, and safe listening and Orbit skip it.
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
+
+## 0.7.2
+
+- A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
+- Lint has no errors for phone or watch; run `lintDebug` before a release and keep it that way.

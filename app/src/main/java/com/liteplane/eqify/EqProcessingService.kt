@@ -515,7 +515,8 @@ class EqProcessingService : Service() {
             } else {
                 val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
                 while (true) {
-                    SleepTimer.publish(SleepTimer.State.Counting(endsAt, minutes))
+                    SleepTimer.publish(SleepTimer.State.Counting(endsAt, minutes,
+                        SleepTimer.minutesLeft(endsAt, SystemClock.elapsedRealtime())))
                     val untilFade = endsAt - SleepTimer.FADE_MS - SystemClock.elapsedRealtime()
                     if (untilFade <= 0) break
                     delay(minOf(untilFade, 60_000L))

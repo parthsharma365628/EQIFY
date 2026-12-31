@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +35,9 @@ data class PhoneStatus(
     val bass: String = "Bass",
     val sleep: String = "",
     val on: Boolean = false,
-    val sleeping: Boolean = false
+    val sleeping: Boolean = false,
+    /** False until the phone says EQify is running; the buttons can't work before that. */
+    val running: Boolean = false
 )
 
 /** EQify on the watch: a remote for the phone (FEATURES_BATCH4_PLAN.md W). */
@@ -52,7 +55,9 @@ class WearMainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
         Wearable.getDataClient(this).addListener(this)
         // Last status the phone published, if any.
         Wearable.getDataClient(this).dataItems.addOnSuccessListener { items ->
-            items.forEach { if (it.uri.path == WearProtocol.STATUS_PATH) read(DataMapItem.fromDataItem(it)) }
+            val saved = items.filter { it.uri.path == WearProtocol.STATUS_PATH }
+            saved.forEach { read(DataMapItem.fromDataItem(it)) }
+            if (saved.isEmpty()) status.value = PhoneStatus(status = "No news from your phone yet")
             items.release()
         }
     }
@@ -77,7 +82,8 @@ class WearMainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
             bass = m.getString("bass") ?: "Bass",
             sleep = m.getString("sleep") ?: "",
             on = m.getBoolean("on"),
-            sleeping = m.getBoolean("sleeping")
+            sleeping = m.getBoolean("sleeping"),
+            running = m.getBoolean("running", true)     // older phone versions don't send it
         )
         note.value = null
     }
@@ -95,9 +101,9 @@ class WearMainActivity : ComponentActivity(), DataClient.OnDataChangedListener {
 }
 
 @Composable
-private fun WearScreen(status: PhoneStatus, note: String?, send: (String) -> Unit) {
+internal fun WearScreen(status: PhoneStatus, note: String?, send: (String) -> Unit) {
     val listState = rememberScalingLazyListState()
-    Scaffold(timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
+    Scaffold(modifier = Modifier.background(MaterialTheme.colors.background), timeText = { TimeText() }, positionIndicator = { PositionIndicator(scalingLazyListState = listState) }) {
         ScalingLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -109,20 +115,24 @@ private fun WearScreen(status: PhoneStatus, note: String?, send: (String) -> Uni
                 Text(listOfNotNull(status.status, status.sleep.ifBlank { null }).joinToString("\n"),
                     style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
             }
+            if (!status.running) item {
+                Text("Open EQify on your phone to use this remote.",
+                    style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
+            }
             note?.let { item { Text(it, style = MaterialTheme.typography.caption3, color = MaterialTheme.colors.error) } }
             item {
-                Chip(onClick = { send(WearProtocol.CMD_TOGGLE) }, modifier = Modifier.fillMaxWidth(),
+                Chip(onClick = { send(WearProtocol.CMD_TOGGLE) }, enabled = status.running, modifier = Modifier.fillMaxWidth(),
                     label = { Text(if (status.on) "Pause EQ" else "Resume EQ") },
                     colors = ChipDefaults.primaryChipColors())
             }
             item {
-                Chip(onClick = { send(WearProtocol.CMD_BASS) }, modifier = Modifier.fillMaxWidth(),
+                Chip(onClick = { send(WearProtocol.CMD_BASS) }, enabled = status.running, modifier = Modifier.fillMaxWidth(),
                     label = { Text(status.bass) }, secondaryLabel = { Text("Tap for the next step") },
                     colors = ChipDefaults.secondaryChipColors())
             }
             item {
                 Chip(onClick = { send(if (status.sleeping) WearProtocol.CMD_SLEEP_CANCEL else WearProtocol.CMD_SLEEP_30) },
-                    modifier = Modifier.fillMaxWidth(),
+                    enabled = status.running, modifier = Modifier.fillMaxWidth(),
                     label = { Text(if (status.sleeping) "Cancel sleep timer" else "Sleep in 30 min") },
                     colors = ChipDefaults.secondaryChipColors())
             }
