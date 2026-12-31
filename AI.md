@@ -42,6 +42,7 @@ EQIFY/
 │     │  ├─ EqProfileManager.kt, UserPreferencesRepository.kt, GenreCurveOverrides.kt, GenreStrength.kt
 │     │  ├─ DeviceProfiles.kt, DeviceSoundCoordinator.kt, SoundLayers.kt
 │     │  ├─ VolumeBass.kt, VolumeFeatures.kt (cap, loudness), SleepTimer.kt (+ automation commands)
+│     │  ├─ QuietHours.kt, TasteQuiz.kt
 │     │  ├─ SpectrumSource.kt, Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
 │     │  ├─ Batch4Android.kt (status hub, safe-listening alerts, Bass and Sleep tiles)
 │     │  ├─ BackupCodec.kt, NotificationControls.kt, ExternalControls.kt (shortcuts, Tasker)
@@ -371,7 +372,8 @@ and static Pages models.
 
 ## 0.4.0 features (FEATURES_BATCH3_PLAN.md)
 
-- **One media-volume reader:** `EqProcessingService.refreshMediaVolume`, with its receiver registered while any of volume-aware bass, loudness or the volume cap is on.
+- **One media-volume reader:** `EqProcessingService.refreshMediaVolume`, with its receiver registered while any of volume-aware bass, loudness, the volume cap or quiet hours is on (also safe listening and per-device volume).
+  - `volumeCapEnabled`/`volumeCapLevel` in the service are the **effective** limit (user limit tightened by quiet hours via `QuietHours.effectiveCap`). Set `userCapEnabled`/`userCapLevel` instead, then `applyEffectiveCap()`.
   - It clamps to the cap, then sets `EqState.mediaVolumeFraction`.
   - `EqState` derives `appliedBassBoost` and `appliedLoudness` from it.
   - **Never add a second volume receiver.**
@@ -390,6 +392,7 @@ and static Pages models.
 - **Widget refresh:** the service calls `EqifyWidget.refresh` on snapshot, bass and sleep changes, and when it stops.
 - **Presets widget:** `PresetWidget` uses request codes 100–102 and 110 (`EqifyWidget` uses 10–12). It refreshes from `ExternalStatus.refresh` and from a favourites collector in the service.
 - **Undo** lives in `EqScreenViewModel` and records only EQ-screen edits. A new EQ-screen action that changes the tone calls `rememberForUndo()` first.
+- **Tune by ear** previews with `applyManualAdjustment` without touching `_bands`; it takes one undo snapshot at the start, and Cancel is `undo()`.
 - **Tour:** `PermissionWalkthrough` in `MainActivity` (6 steps: 3 tour pages, then the permission steps). The `eqify_onboarding/permissions_explained` flag is unchanged. `Onboarding.show()` replays it from Settings → About.
 - **Layout:** the activity handles rotation and resizing itself (`configChanges`), so it isn't recreated and the old portrait lock is gone.
   - A `NavigationRail` is used at 600 dp and wider.

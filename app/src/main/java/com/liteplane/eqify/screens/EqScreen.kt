@@ -228,6 +228,15 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // ── Tune by ear (Batch 12 T). Declared above init: its collectors read these. ──
+    data class QuizUi(val stepIndex: Int, val aIsMore: Boolean, val playingA: Boolean)
+    private val _quiz = MutableStateFlow<QuizUi?>(null)
+    val quiz: StateFlow<QuizUi?> = _quiz.asStateFlow()
+    private var quizTone: List<Float> = emptyList()
+    private var quizStart: List<Float> = emptyList()
+    private var quizPreset = ""
+    private var levelMatchBefore = false
+
     init {
         viewModelScope.launch {
             val saved = repository.loadAllCustomPresets()
@@ -236,7 +245,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         // Sync preset label with auto-EQ changes (e.g. genre detection updating preset)
         viewModelScope.launch {
             EqState.activePresetName.collect { name ->
-                if (_activePreset.value != name) {
+                if (_quiz.value == null && _activePreset.value != name) {
                     _activePreset.value = name
                     _hasUnsavedChanges.value = false
                 }
@@ -252,12 +261,83 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         // does trigger this, but _bands is already at the same value so no-op).
         viewModelScope.launch {
             EqState.activeToneGains.collect { gains ->
+                if (_quiz.value != null) return@collect // previews must not move the sliders
                 if (EqState.manualOverrideActive.value &&
                     !gains.contentEquals(EqState.baseToneGains.value)) return@collect
                 val current = _bands.value.toFloatArray()
                 if (!current.contentEquals(gains)) _bands.value = gains.toList()
             }
         }
+        // A song change clears the manual override: play the A or B being heard again.
+        viewModelScope.launch {
+            EqState.manualOverrideActive.collect { manual -> if (!manual) playQuizCandidate() }
+        }
+    }
+
+    // ── Tune by ear (Batch 12 T) ──────────────────────────────────────
+
+    fun startQuiz() {
+        if (!EqState.isEqEnabled.value) {
+            _shareMessage.value = "Turn EQify on first, then tune by ear."
+            return
+        }
+        EqState.setBypassed(false)
+        rememberForUndo()
+        presetSelectionJob?.cancel()
+        lastBandChangeMs = null
+        quizTone = (if (EqState.manualOverrideActive.value) EqState.baseToneGains.value
+            else EqState.activeToneGains.value).toList()
+        quizStart = quizTone
+        quizPreset = _activePreset.value
+        levelMatchBefore = EqState.levelMatchActive.value
+        EqState.setLevelMatchActive(true)
+        _quiz.value = QuizUi(0, kotlin.random.Random.nextBoolean(), playingA = true)
+        playQuizCandidate()
+    }
+
+    fun playQuiz(a: Boolean) {
+        _quiz.value = _quiz.value?.copy(playingA = a)
+        playQuizCandidate()
+    }
+
+    fun answerQuiz(choice: TasteQuiz.Choice) {
+        val q = _quiz.value ?: return
+        quizTone = TasteQuiz.answer(quizTone, TasteQuiz.STEPS[q.stepIndex], q.aIsMore, choice)
+        if (q.stepIndex + 1 < TasteQuiz.STEPS.size) {
+            _quiz.value = QuizUi(q.stepIndex + 1, kotlin.random.Random.nextBoolean(), playingA = true)
+            playQuizCandidate()
+        } else finishQuiz()
+    }
+
+    fun cancelQuiz() {
+        if (_quiz.value == null) return
+        _quiz.value = null
+        EqState.setLevelMatchActive(levelMatchBefore)
+        undo() // back to the state before the quiz
+    }
+
+    private fun playQuizCandidate() {
+        val q = _quiz.value ?: return
+        val (a, b) = TasteQuiz.candidates(quizTone, TasteQuiz.STEPS[q.stepIndex], q.aIsMore)
+        EqState.applyManualAdjustment((if (q.playingA) a else b).toFloatArray(), quizPreset)
+    }
+
+    private fun finishQuiz() {
+        if (quizTone == quizStart) {
+            cancelQuiz()
+            _shareMessage.value = "No changes. Your sound stays as it was."
+            return
+        }
+        _quiz.value = null
+        EqState.setLevelMatchActive(levelMatchBefore)
+        val preset = if (isDefaultPreset(quizPreset) && !GenreCurveOverrides.isCustomisable(quizPreset))
+            "Custom" else quizPreset // same rule as updateBand
+        _activePreset.value = preset
+        _bands.value = quizTone
+        _hasUnsavedChanges.value = true
+        EqState.applyManualAdjustment(quizTone.toFloatArray(), preset)
+        _shareMessage.value = if (GenreCurveOverrides.isCustomisable(preset))
+            "Tap Save to keep it for every $preset song" else "Tap Save to keep it"
     }
 
     // ── Preset selection ──────────────────────────────────────────────
@@ -773,7 +853,9 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     // A/B level match (FEATURES_BATCH4_PLAN.md S1): only while this screen is open.
     val levelMatch        by EqState.levelMatchActive.collectAsState()
     val outputGains       by EqState.activeBandGains.collectAsState()
-    DisposableEffect(Unit) { onDispose { EqState.setLevelMatchActive(false) } }
+    // Order matters: cancelling a quiz restores level match, then leaving switches it off.
+    DisposableEffect(Unit) { onDispose { vm.cancelQuiz(); EqState.setLevelMatchActive(false) } }
+    val quiz              by vm.quiz.collectAsState()
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameDraft by remember { mutableStateOf("") }
     var renameError by remember { mutableStateOf<String?>(null) }
@@ -902,6 +984,11 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
         )
     }
 
+    quiz?.let {
+        TuneByEarSheet(it, playing = NowPlayingState.observation.collectAsState().value != null,
+            onPlay = vm::playQuiz, onAnswer = vm::answerQuiz, onCancel = vm::cancelQuiz)
+    }
+
     // Phone landscape: controls beside the sliders, so the sliders keep their height (FEATURES_BATCH3_PLAN.md §H).
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val sideBySide = config.screenWidthDp > config.screenHeightDp && config.screenHeightDp < 600
@@ -924,6 +1011,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
                             menuOpen = false; vm.resetToDefault(activePreset)
                         }
                     }
+                    MenuItem("Tune by ear", EqIcons.Tune) { menuOpen = false; vm.startQuiz() }
                     MenuItem("Share", EqIcons.Share) { menuOpen = false; vm.openShare() }
                     MenuItem("Show sound layers", EqIcons.GraphicEq) { menuOpen = false; showLayers = true }
                     MenuItem("Import shared profile", EqIcons.Download) { menuOpen = false; vm.openImport() }
@@ -1053,6 +1141,38 @@ private fun SoundLayersSheet(strength: Float?, onDismiss: () -> Unit) {
         notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
         Text("Total: ${SoundLayers.describe(total.toList())}", style = MaterialTheme.typography.bodyMedium,
             color = c.textPrimary)
+    }
+}
+
+@Composable
+private fun TuneByEarSheet(
+    q: EqScreenViewModel.QuizUi,
+    playing: Boolean,
+    onPlay: (Boolean) -> Unit,
+    onAnswer: (TasteQuiz.Choice) -> Unit,
+    onCancel: () -> Unit
+) {
+    EqSheet(
+        title = "Tune by ear",
+        subtitle = "Step ${q.stepIndex + 1} of ${TasteQuiz.STEPS.size}",
+        onDismiss = onCancel,
+        actions = { TextAction("Cancel", onCancel) }
+    ) {
+        Text(
+            if (playing) "Play some music. Listen to A, then B, and pick the one you like."
+            else "Play some music first, then come back.",
+            style = MaterialTheme.typography.bodyMedium, color = EqifyTheme.colors.textPrimary
+        )
+        SegmentedToggle(
+            options = listOf(true, false),
+            selected = q.playingA,
+            onSelect = onPlay,
+            label = { if (it) "Play A" else "Play B" },
+            modifier = Modifier.fillMaxWidth()
+        )
+        TonalButton("I prefer A", onClick = { onAnswer(TasteQuiz.Choice.A) }, modifier = Modifier.fillMaxWidth())
+        TonalButton("I prefer B", onClick = { onAnswer(TasteQuiz.Choice.B) }, modifier = Modifier.fillMaxWidth())
+        TextAction("No difference", onClick = { onAnswer(TasteQuiz.Choice.SAME) }, modifier = Modifier.fillMaxWidth())
     }
 }
 

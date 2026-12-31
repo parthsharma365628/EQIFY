@@ -83,6 +83,15 @@ class EqProcessingService : Service() {
     private var volumeCapEnabled = false
     private var volumeCapLevel = VolumeCap.DEFAULT
     private var capToastShown = false
+    // Quiet hours (Batch 12 Q): the user's own limit, before quiet hours tighten it.
+    private var userCapEnabled = false
+    private var userCapLevel = VolumeCap.DEFAULT
+    private var quietOn = false
+    private var quietNow = false
+    // What else needs the volume monitor.
+    private var monitorBass = false
+    private var monitorLoudness = false
+    private var monitorSafe = false
     // Sleep timer (FEATURES_BATCH3_PLAN.md §C).
     private var sleepJob: Job? = null
     /** Volume before the fade started; non-null only while a fade runs. */
@@ -355,6 +364,17 @@ class EqProcessingService : Service() {
         }
     }
 
+    private fun updateVolumeMonitor() {
+        setVolumeMonitor(monitorBass || monitorLoudness || userCapEnabled || quietOn || monitorSafe || deviceVolumeMemory)
+    }
+
+    /** volumeCapEnabled/volumeCapLevel are what every clamp reads; quiet hours tighten them. */
+    private fun applyEffectiveCap() {
+        val (on, level) = QuietHours.effectiveCap(userCapEnabled, userCapLevel, quietNow)
+        volumeCapEnabled = on
+        volumeCapLevel = level
+    }
+
     private fun observeBatch2Settings() {
         val repository = (application as EqifyApplication).repository
         serviceScope.launch {
@@ -365,15 +385,36 @@ class EqProcessingService : Service() {
             ) { first, second -> first to second }.collect { (first, second) ->
                 val (bass, loud, capOn, cap) = first
                 val (safe, devVol) = second
-                volumeCapEnabled = capOn as Boolean
-                volumeCapLevel = cap as Float
+                userCapEnabled = capOn as Boolean
+                userCapLevel = cap as Float
                 deviceVolumeMemory = devVol
+                monitorBass = bass as Boolean
+                monitorLoudness = loud as Boolean
+                monitorSafe = safe
                 setSafeListening(safe)
-                setVolumeMonitor(bass as Boolean || loud as Boolean || capOn || safe || devVol)
+                updateVolumeMonitor()
+                applyEffectiveCap()
                 refreshMediaVolume()
                 EqState.setVolumeAwareBass(bass)
-                EqState.setLoudnessCompensation(loud as Boolean)
+                EqState.setLoudnessCompensation(loud)
             }
+        }
+        serviceScope.launch {
+            combine(repository.quietHoursEnabled, repository.quietHoursStart, repository.quietHoursEnd) { on, s, e -> Triple(on, s, e) }
+                .collectLatest { (on, start, end) ->
+                    quietOn = on
+                    updateVolumeMonitor()
+                    while (true) {
+                        val quiet = on && QuietHours.isQuiet(java.time.LocalTime.now().hour, start, end)
+                        if (quiet != quietNow) {
+                            quietNow = quiet
+                            applyEffectiveCap()
+                            refreshMediaVolume()
+                        }
+                        if (!on) break
+                        delay(60_000) // once a minute also follows clock and time-zone changes
+                    }
+                }
         }
         serviceScope.launch {
             SleepTimer.state.collect {

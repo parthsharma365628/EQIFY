@@ -114,6 +114,9 @@ class UserPreferencesRepository(private val context: Context) {
         val LOUDNESS_COMPENSATION = booleanPreferencesKey("loudness_compensation")
         val VOLUME_CAP_ENABLED    = booleanPreferencesKey("volume_cap_enabled")
         val VOLUME_CAP_LEVEL      = floatPreferencesKey("volume_cap_level")
+        val QUIET_HOURS_ENABLED   = booleanPreferencesKey("quiet_hours_enabled")
+        val QUIET_HOURS_START     = floatPreferencesKey("quiet_hours_start")
+        val QUIET_HOURS_END       = floatPreferencesKey("quiet_hours_end")
         val AUTOMATION_ENABLED    = booleanPreferencesKey("automation_enabled")
         val FAVORITE_PRESETS      = stringPreferencesKey("favorite_presets")
         val BALANCE               = floatPreferencesKey("balance")
@@ -248,6 +251,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setVolumeCapEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.VOLUME_CAP_ENABLED] = enabled } }
     val volumeCapLevel: Flow<Float> = pref { VolumeCap.normalise(it[Keys.VOLUME_CAP_LEVEL]) }
     suspend fun setVolumeCapLevel(value: Float) { context.dataStore.edit { it[Keys.VOLUME_CAP_LEVEL] = VolumeCap.normalise(value) } }
+    val quietHoursEnabled: Flow<Boolean> = pref { it[Keys.QUIET_HOURS_ENABLED] ?: false }
+    suspend fun setQuietHoursEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.QUIET_HOURS_ENABLED] = enabled } }
+    val quietHoursStart: Flow<Int> = pref { QuietHours.normaliseHour(it[Keys.QUIET_HOURS_START], QuietHours.DEFAULT_START) }
+    suspend fun setQuietHoursStart(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_START] = hour.toFloat() } }
+    val quietHoursEnd: Flow<Int> = pref { QuietHours.normaliseHour(it[Keys.QUIET_HOURS_END], QuietHours.DEFAULT_END) }
+    suspend fun setQuietHoursEnd(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_END] = hour.toFloat() } }
     /** Other apps may send automation commands only when this is on (off by default). */
     val automationEnabled: Flow<Boolean> = pref { it[Keys.AUTOMATION_ENABLED] ?: false }
     suspend fun setAutomationEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.AUTOMATION_ENABLED] = enabled } }

@@ -267,6 +267,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setLoudnessCompensation(enabled: Boolean) { viewModelScope.launch { repository.setLoudnessCompensation(enabled) } }
     fun setVolumeCapEnabled(enabled: Boolean) { viewModelScope.launch { repository.setVolumeCapEnabled(enabled) } }
     fun setVolumeCapLevel(value: Float) { viewModelScope.launch { repository.setVolumeCapLevel(value) } }
+    val quietHoursEnabled = repository.quietHoursEnabled
+    val quietHoursStart = repository.quietHoursStart
+    val quietHoursEnd = repository.quietHoursEnd
+    fun setQuietHoursEnabled(enabled: Boolean) { viewModelScope.launch { repository.setQuietHoursEnabled(enabled) } }
+    fun setQuietHoursStart(hour: Int) { viewModelScope.launch { repository.setQuietHoursStart(hour) } }
+    fun setQuietHoursEnd(hour: Int) { viewModelScope.launch { repository.setQuietHoursEnd(hour) } }
     // ── Batch 4 (FEATURES_BATCH4_PLAN.md) ─────────────────────────────
     val balance = repository.balance
     val haptics = repository.haptics

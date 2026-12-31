@@ -65,6 +65,9 @@ fun SettingsScreen(
     val loudnessCompensation by vm.loudnessCompensation.collectAsState(initial = false)
     val volumeCapEnabled by vm.volumeCapEnabled.collectAsState(initial = false)
     val volumeCapLevel by vm.volumeCapLevel.collectAsState(initial = VolumeCap.DEFAULT)
+    val quietEnabled by vm.quietHoursEnabled.collectAsState(initial = false)
+    val quietStart by vm.quietHoursStart.collectAsState(initial = QuietHours.DEFAULT_START)
+    val quietEnd by vm.quietHoursEnd.collectAsState(initial = QuietHours.DEFAULT_END)
     val automationEnabled by vm.automationEnabled.collectAsState(initial = false)
     var showAutomationHelp by remember { mutableStateOf(false) }
     var showAppSound by remember { mutableStateOf(false) }
@@ -329,6 +332,35 @@ fun SettingsScreen(
                         selected = volumeCapLevel,
                         onSelect = vm::setVolumeCapLevel,
                         label = { "${Math.round(it * 100)}%" },
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                    )
+                }
+                RowDivider()
+                SwitchRow(
+                    title = "Quiet hours",
+                    subtitle = if (quietEnabled) "From ${QuietHours.label(quietStart)} to ${QuietHours.label(quietEnd)}, media volume can't go above 50%"
+                        else "Limit volume at night, on a schedule",
+                    checked = quietEnabled,
+                    onCheckedChange = vm::setQuietHoursEnabled,
+                    icon = EqIcons.Bedtime
+                )
+                if (quietEnabled) {
+                    Text("Starts", style = MaterialTheme.typography.labelMedium, color = EqifyTheme.colors.textMuted,
+                        modifier = Modifier.padding(start = 56.dp))
+                    SegmentedToggle(
+                        options = QuietHours.START_CHOICES,
+                        selected = quietStart,
+                        onSelect = vm::setQuietHoursStart,
+                        label = { QuietHours.label(it) },
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                    )
+                    Text("Ends", style = MaterialTheme.typography.labelMedium, color = EqifyTheme.colors.textMuted,
+                        modifier = Modifier.padding(start = 56.dp))
+                    SegmentedToggle(
+                        options = QuietHours.END_CHOICES,
+                        selected = quietEnd,
+                        onSelect = vm::setQuietHoursEnd,
+                        label = { QuietHours.label(it) },
                         modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
                     )
                 }

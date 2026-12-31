@@ -2,7 +2,7 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-11, **0.5.7-beta** (versionCode 13).
+Last updated: 2026-12-31, **0.5.8-beta** (versionCode 14).
 
 Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v2.md`.
 
@@ -20,6 +20,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 | Feature | Version | Status | Notes |
 |---|---|---|---|
 | Undo | 0.5.7 | Built | EQ screen header, up to 10 steps: preset picks, slider drags (one per drag), Reset, "Use now". Memory only; changes from the widget, Tasker or auto-genre aren't recorded. Not device-tested. |
+| Tune by ear | 0.5.8 | Built | EQ screen menu: 5 A-or-B choices (bass, treble, mids, then finer bass and treble), random A/B order, Match loudness on during the quiz. Result shown as unsaved changes; Save keeps it (a genre's curve, for customisable genres). One undo step. **Compiled and unit-tested; not device-tested.** |
 | Export as GraphicEQ | 0.5.6 | Built | Share sheet (EQ and Headphones screens) → "Save GraphicEQ": one `GraphicEQ:` line for Wavelet, Equalizer APO and others. Tone + correction + bass (per the include ticks) via `combineGains`; no loudness, level match or protection. 8 points plus 20 Hz and 20 kHz edges, so close, not exact. **Compiled and unit-tested; not device-tested.** |
 | Sound per app | 0.5.5 | Built | Settings → Sound → Sound per app: a preset per playing app (Spotify, YouTube Music, YouTube, Apple Music and the five podcast apps). A device preset wins; manual changes win over both. Reuses the fixed-preset path. Backed up; follows preset rename and delete. **Compiled and unit-tested; not device-tested.** |
 | Learn genre from your fixes | 0.5.4 | Built | `ArtistLearning.kt`: 2 or more agreeing per-track fixes for an artist (more than all other fixes combined) set that genre for their other songs. Home shows "Learned from your fixes". Reads the existing correction table; no schema change, no setting. A track's own fix still wins. **Compiled and unit-tested; not device-tested.** |
@@ -57,6 +58,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 |---|---|---|---|
 | Safe-listening reminders | 0.5 | Built | WHO–ITU H.870: 80 dB / 40 h a week (adults) or 75 dB (sensitive), 3 dB exchange rate, rolling 7 days, headphones only. **Estimated** from volume, not measured (Android's own sound-dose data has no app API). Reminders at each 100%. On by default. |
 | Volume limit | 0.4 | Built | 50–90% of media volume. Off by default. |
+| Quiet hours | 0.5.8 | Built | A nightly schedule (choices 9 pm–12 am to 6–9 am) that tightens the volume limit to 50%. Checked once a minute in the service; drops the volume when it starts, never raises it. Off by default. Backed up. **Compiled and unit-tested; not device-tested.** |
 | Sleep timer | 0.4 | Built | 15–60 min or end of track; 30 s fade, pause through audio focus, volume restored. |
 
 ## Controls outside the app

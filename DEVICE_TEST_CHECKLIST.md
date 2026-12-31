@@ -1,0 +1,52 @@
+# Device test checklist (0.5.1 to 0.5.8)
+
+These features are built and unit-tested but have never run on a phone.
+Test them in order on one phone with Bluetooth headphones, after installing the
+latest debug or release APK. Tick each box. Write anything wrong under "Found".
+Start the next feature batch only after this list is done (CLAUDE.md: device-test first).
+
+## 0. Smoke test (5 min)
+- [ ] The app opens, Home shows a genre while music plays, and EQ changes are audible.
+- [ ] The notification, the widget and the quick-settings tiles all show the same state.
+- [ ] Pause, then Resume, from the notification. The sound changes both times.
+
+## 1. "No correction" for headphones (0.5.1)
+- [ ] On the Headphones screen, pick "No correction". The correction layer goes flat on the Sound layers graph.
+- [ ] Disconnect and reconnect the headphones. "No correction" is still chosen.
+
+## 2. Podcast and audiobook detection (0.5.3)
+- [ ] Play a podcast in Pocket Casts, AntennaPod or Spotify podcasts. Home shows spoken audio and the Dialogue sound.
+- [ ] Switch back to music. The genre EQ returns.
+
+## 3. Learn genre from your fixes (0.5.4)
+- [ ] Fix the genre of 2 songs by the same artist to the same genre.
+- [ ] Play a third song by that artist. Home shows the learned genre.
+
+## 4. Sound per app (0.5.5)
+- [ ] In Settings → Sound → Sound per app, give one app a preset.
+- [ ] Play audio in that app. The preset is used. Switch to another app. The genre EQ returns.
+
+## 5. Export as GraphicEQ (0.5.6)
+- [ ] From the EQ screen share sheet, choose "Save GraphicEQ". The file saves.
+- [ ] Import that file back on the Headphones screen. The curve looks the same.
+
+## 6. Undo (0.5.7)
+- [ ] Pick a preset, drag a slider, then tap Reset. Undo three times. Each step goes back one change.
+- [ ] One slider drag counts as one Undo step, not many.
+
+## 7. Favourite-presets widget (0.5.7)
+- [ ] Add the 4×1 widget. It shows your first 3 favourites.
+- [ ] Tap one. The sound changes and that button is highlighted.
+- [ ] Change favourites in the app. The widget updates within a few seconds.
+
+## 8. Quiet hours (0.5.8)
+- [ ] Set the phone clock to 10:59 pm (or wait for 9 pm to 12 am). Turn on Quiet hours with that start time and set the volume above 50%. Within a minute of the start time it drops to 50% and can't go higher.
+- [ ] Turn it off. Your normal volume limit (or no limit) is back.
+
+## 9. Tune by ear (0.5.8)
+- [ ] EQ screen → menu → Tune by ear. A and B sound different at the same loudness.
+- [ ] Finish all steps. The sliders move and the message says to tap Save. Cancel restores the old sound.
+- [ ] Change the song halfway through. A and B still sound different, and the sliders don't move until the end.
+
+## Found
+(Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)
