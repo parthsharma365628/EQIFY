@@ -100,6 +100,9 @@ object ChangeLog {
 object DeviceVolumes {
     private const val PREFIX = "v1:"
 
+    /** Silence isn't a level to come back to, and quiet hours' limit isn't the user's own choice. */
+    fun worthRemembering(fraction: Float, quietHours: Boolean) = fraction > 0f && !quietHours
+
     fun encode(map: Map<String, Float>): String = PREFIX + map.entries
         .filter { it.key.isNotBlank() && it.value.isFinite() }
         .joinToString("|") { URLEncoder.encode(it.key, "UTF-8") + "=" + it.value.coerceIn(0f, 1f) }

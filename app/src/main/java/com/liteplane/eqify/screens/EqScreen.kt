@@ -579,6 +579,18 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         EqState.applyManualPreset(name, gains)
     }
 
+    /** Saves a copy under a free name, such as "Rock (2)", and leaves the sound alone. */
+    fun duplicatePreset(name: String) {
+        viewModelScope.launch {
+            try {
+                val copy = PresetNameRules.uniqueName(name, repository.customPresetNames.first())
+                repository.saveNewCustomPreset(copy, presetGains(name))
+                _shareMessage.value = "Saved a copy as \"$copy\""
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { _shareMessage.value = e.message ?: "Couldn't copy the preset." }
+        }
+    }
+
     // ── Reset a customised built-in ───────────────────────────────────
 
     val customGains = repository.customPresetGains.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
@@ -1039,7 +1051,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
         onSelect = { vm.selectPreset(it) }, onDelete = { vm.requestDelete(it) },
         onRename = { renameTarget = it; renameDraft = it; renameError = null; vm.closePresetPicker() },
         onNewProfile = { vm.openNewProfile() }, onDismiss = { vm.closePresetPicker() },
-        onShare = { vm.openShare(it) }, onImport = { vm.openImport() },
+        onShare = { vm.openShare(it) }, onDuplicate = { vm.duplicatePreset(it) }, onImport = { vm.openImport() },
         customised = genreOverrides.keys, onResetToDefault = { vm.resetToDefault(it) },
         favorites = favorites, onToggleFavorite = vm::toggleFavorite, onMoveFavorite = vm::moveFavorite,
         describe = { vm.describePreset(it, genreOverrides, customGains) }
@@ -1605,7 +1617,7 @@ fun PresetPickerDialog(
     allPresets: List<String>, customPresets: List<String>, activePreset: String,
     onSelect: (String) -> Unit, onDelete: (String) -> Unit, onRename: (String) -> Unit,
     onNewProfile: () -> Unit, onDismiss: () -> Unit,
-    onShare: (String) -> Unit = {}, onImport: () -> Unit = {},
+    onShare: (String) -> Unit = {}, onDuplicate: (String) -> Unit = {}, onImport: () -> Unit = {},
     customised: Set<String> = emptySet(), onResetToDefault: (String) -> Unit = {},
     favorites: List<String> = emptyList(), onToggleFavorite: (String) -> Unit = {},
     onMoveFavorite: (String, Boolean) -> Unit = { _, _ -> },
@@ -1641,7 +1653,7 @@ fun PresetPickerDialog(
                 customPresets.forEachIndexed { i, name ->
                     if (i > 0) HorizontalDivider(color = EqifyTheme.colors.outline)
                     PresetRow(name, name == activePreset, isCustom = true, onSelect = { onSelect(name) },
-                        onDelete = { onDelete(name) }, onRename = { onRename(name) }, onShare = { onShare(name) },
+                        onDelete = { onDelete(name) }, onRename = { onRename(name) }, onShare = { onShare(name) }, onDuplicate = { onDuplicate(name) },
                         subtitle = describe(name),
                         favorite = isFav(name), onToggleFavorite = { onToggleFavorite(name) })
                 }
@@ -1653,7 +1665,7 @@ fun PresetPickerDialog(
                 if (i > 0) HorizontalDivider(color = EqifyTheme.colors.outline)
                 val isCustomised = name in customised
                 PresetRow(name, name == activePreset, isCustom = false, onSelect = { onSelect(name) },
-                    onDelete = {}, onShare = { onShare(name) },
+                    onDelete = {}, onShare = { onShare(name) }, onDuplicate = { onDuplicate(name) },
                     subtitle = listOfNotNull("Customised".takeIf { isCustomised }, describe(name)).joinToString(". "),
                     onResetToDefault = if (isCustomised) ({ onResetToDefault(name) }) else null,
                     favorite = isFav(name), onToggleFavorite = { onToggleFavorite(name) })
@@ -1666,7 +1678,7 @@ fun PresetPickerDialog(
 private fun PresetRow(
     name: String, isActive: Boolean, isCustom: Boolean,
     onSelect: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit = {},
-    onShare: (() -> Unit)? = null,
+    onShare: () -> Unit, onDuplicate: () -> Unit,
     subtitle: String? = null,
     onResetToDefault: (() -> Unit)? = null,
     favorite: Boolean = false,
@@ -1688,21 +1700,15 @@ private fun PresetRow(
                     tint = if (favorite) c.accent else c.textMuted)
             }
             Box {
-                if (isCustom) {
-                    IconAction(EqIcons.More, "Options for $name", { menuOpen = true })
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = c.surfaceHighest) {
-                        if (onShare != null) MenuItem("Share", EqIcons.Share) { menuOpen = false; onShare() }
+                IconAction(EqIcons.More, "Options for $name", { menuOpen = true })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = c.surfaceHighest) {
+                    MenuItem("Share", EqIcons.Share) { menuOpen = false; onShare() }
+                    MenuItem("Duplicate", EqIcons.Copy) { menuOpen = false; onDuplicate() }
+                    if (isCustom) {
                         MenuItem("Rename", EqIcons.Edit) { menuOpen = false; onRename() }
                         MenuItem("Delete", EqIcons.Delete) { menuOpen = false; onDelete() }
-                    }
-                } else if (onResetToDefault != null) {
-                    IconAction(EqIcons.More, "Options for $name", { menuOpen = true })
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = c.surfaceHighest) {
-                        if (onShare != null) MenuItem("Share", EqIcons.Share) { menuOpen = false; onShare() }
+                    } else if (onResetToDefault != null)
                         MenuItem("Reset to default", EqIcons.Reset) { menuOpen = false; onResetToDefault() }
-                    }
-                } else if (onShare != null) {
-                    IconAction(EqIcons.Share, "Share $name", onShare)
                 }
             }
             }

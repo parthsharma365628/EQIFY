@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.13.1)
+# Device test checklist (0.5.1 to 0.14.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -126,6 +126,11 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Move a slider on one of your presets, then rename it. Save is still there and saves the change under the new name.
 - [ ] Settings → scroll to backup → Back up. The message shows at the top of the screen without scrolling.
 - [ ] Add the EQify widget: the picker shows a preview (Android 12 and later).
+
+## 25. Presets tile and Duplicate (0.14.0)
+- [ ] Star two presets. Add the EQ preset tile in Quick Settings. Each tap changes to the next one, and the sound changes.
+- [ ] EQ screen → preset list → three dots on Rock → Duplicate. "Rock (2)" appears under My presets and sounds the same as Rock.
+- [ ] Headphones → Compare with and without → Without, then go to your music app. The correction is back on.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

@@ -22,6 +22,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -352,6 +354,10 @@ fun HeadphonesScreen(
     val muted by EqState.correctionMuted.collectAsState()
     DisposableEffect(Unit) {
         onDispose { if (comparing) { EqState.setCorrectionMuted(false); EqState.setLevelMatchActive(false) } }
+    }
+    // Going to another app ends it too, or the music would play on without the correction.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (comparing) { comparing = false; EqState.setCorrectionMuted(false); EqState.setLevelMatchActive(false) }
     }
     val importMessage by vm.importMessage.collectAsState()
     var renameProfile by remember { mutableStateOf<CustomEqProfile?>(null) }

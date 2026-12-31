@@ -298,6 +298,7 @@ class EqProcessingService : Service() {
         val wasClamp = clampedJustNow
         clampedJustNow = false
         if (!deviceVolumeMemory || wasClamp || fadeOriginalVolume != null) return
+        if (!DeviceVolumes.worthRemembering(fraction, quietNow)) return
         if (SystemClock.elapsedRealtime() < restoringUntil) return
         val key = HeadphoneDetector.output.value?.key ?: return
         val repository = (application as EqifyApplication).repository
@@ -435,6 +436,7 @@ class EqProcessingService : Service() {
                         if (quiet != quietNow) {
                             quietNow = quiet
                             applyEffectiveCap()
+                            clampedJustNow = true // still the night's volume, not one the user picked
                             refreshMediaVolume()
                             updateNightMode()
                         }

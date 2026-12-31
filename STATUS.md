@@ -2,9 +2,9 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.13.1-beta** (versionCode 28).
+Last updated: 2026-12-31, **0.14.0-beta** (versionCode 29).
 
-0.13.1 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+0.14.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
 backup round trip and song detection were tested there too. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
@@ -24,6 +24,8 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Presets tile | 0.14.0 | Built | Quick Settings tile: tap for the next favourite (`PresetTileService`). **Unit-tested and run in a simulator; not device-tested.** |
+| Duplicate a preset | 0.14.0 | Built | In every preset's three-dot menu. **Run in a simulator; not device-tested.** |
 | Emulator fixes | 0.13.1 | Built | Save after renaming, backup messages on screen, honest merge message, widget previews. **Unit-tested and run in a simulator; not device-tested.** |
 | New headphones play without another pair's correction | 0.13.0 | Built | Until a model is picked; the other pair's correction returns with it. **Unit-tested and run in a simulator; not device-tested.** |
 | Compare with and without correction | 0.12.0 | Built | Headphones screen, at matched loudness; nothing is saved. **Run in a simulator; not device-tested.** |

@@ -161,6 +161,16 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <service
+            android:name=".PresetTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_sym_star"
+            android:label="EQ preset"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Watch commands; Google Play services binds it. -->
         <service
             android:name=".WearCommandService"
