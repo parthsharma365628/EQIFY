@@ -28,6 +28,11 @@ object EqProfileManager {
         "K-Pop"      to floatArrayOf(2f, 2f, 2f, 3f, 4f, 3f, 3f, 4f),
         "Country"    to floatArrayOf(2f, 3f, 3f, 2f, 2f, 1f, 2f, 2f),
         "Ambient"    to floatArrayOf(2f, 1f, 0f, -1f, -1f, 1f, 3f, 4f),
+        // Indian music (FEATURES_BATCH18_PLAN.md A); see IndianGenres for when automatic EQ uses them.
+        IndianGenres.BOLLYWOOD to floatArrayOf(3f, 2f, 0f, 1f, 2f, 3f, 2f, 3f),
+        IndianGenres.PUNJABI   to floatArrayOf(6f, 4f, 0f, -1f, 1f, 3f, 3f, 3f),
+        IndianGenres.SOUTH     to floatArrayOf(4f, 3f, 0f, 0f, 2f, 3f, 3f, 3f),
+        IndianGenres.CLASSICAL to floatArrayOf(0f, 1f, 1f, 1f, 2f, 2f, 2f, 3f),
         // Films and videos: clearer voices without thinning the music (FEATURES_BATCH4_PLAN.md D).
         "Dialogue"   to floatArrayOf(0f, -1f, -1f, 1f, 3f, 5f, 3f, 0f),
     )
@@ -128,9 +133,12 @@ object EqProfileManager {
         return trimmed.replaceFirstChar { if (it.isLowerCase()) it.uppercaseChar() else it }
     }
 
-    fun supportedProfileForGenres(genres: List<String>): String? {
+    /** [indian]: the "Indian music genres" setting. While off, the answer is never one of [IndianGenres.NAMES]. */
+    fun supportedProfileForGenres(genres: List<String>, indian: Boolean = false): String? {
+        if (indian) genres.firstNotNullOfOrNull(IndianGenres::fromTag)?.let { return it }
         for (genre in genres) {
             val displayName = displayNameForGenre(genre)
+            if (displayName in IndianGenres.NAMES) continue
             if (defaultProfiles.containsKey(displayName) && displayName != "Flat") {
                 return displayName
             }
@@ -141,7 +149,8 @@ object EqProfileManager {
     fun selectItunesGenre(
         results: List<ItunesTrack>,
         trackName: String,
-        artistName: String
+        artistName: String,
+        indian: Boolean = false
     ): String? {
         fun normalized(value: String?): String =
             value.orEmpty().lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
@@ -162,8 +171,12 @@ object EqProfileManager {
                 score
             } ?: return null
 
-        return supportedProfileForGenres(listOf(match.primaryGenreName.orEmpty()))
+        return supportedProfileForGenres(listOf(match.primaryGenreName.orEmpty()), indian)
     }
+
+    /** Halfway between two tones, in 0.5 dB steps like the sliders show. */
+    fun mix(a: List<Float>, b: List<Float>): List<Float> =
+        a.zip(b) { x, y -> Math.round((x + y)) / 2f }
 
     fun combineGains(
         toneGains: FloatArray,

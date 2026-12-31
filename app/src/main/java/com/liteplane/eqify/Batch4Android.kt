@@ -1,5 +1,6 @@
 package com.liteplane.eqify
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -19,11 +20,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * One place that tells every outside surface the state changed (FEATURES_BATCH4_PLAN.md §4):
- * the widget, the Bass and Sleep tiles, and the watch.
+ * the widgets, the Bass, Sleep and Presets tiles, and the watch.
  */
 object ExternalStatus {
     fun refresh(context: Context) {
@@ -32,6 +34,7 @@ object ExternalStatus {
         runCatching {
             TileService.requestListeningState(context, ComponentName(context, BassTileService::class.java))
             TileService.requestListeningState(context, ComponentName(context, SleepTileService::class.java))
+            TileService.requestListeningState(context, ComponentName(context, PresetTileService::class.java))
         }
         WearBridge.publishStatus(context)
     }
@@ -148,6 +151,65 @@ class SleepTileService : TileService() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) tile.subtitle = text
         tile.contentDescription = "Sleep timer, $text"
         tile.icon = Icon.createWithResource(this, R.drawable.ic_sym_bedtime)
+        tile.updateTile()
+    }
+
+    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+}
+
+/** Quick-tile extra: the next favourite preset (FEATURES_BATCH23_PLAN.md A). */
+class PresetTileService : TileService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+    private val repository get() = (application as EqifyApplication).repository
+
+    override fun onStartListening() {
+        super.onStartListening()
+        job?.cancel()
+        job = scope.launch {
+            combine(EqState.activePresetName, repository.favoritePresets, EqState.isServiceRunning) { active, favourites, running ->
+                Triple(active, favourites, running)
+            }.collect { (active, favourites, running) -> update(active, favourites.isEmpty(), running) }
+        }
+    }
+
+    override fun onStopListening() { job?.cancel(); super.onStopListening() }
+
+    override fun onClick() {
+        super.onClick()
+        scope.launch {
+            val available = EqProfileManager.defaultProfiles.keys + repository.customPresetNames.first()
+            val next = PresetWidgetLogic.next(repository.favoritePresets.first(), available, EqState.activePresetName.value)
+            if (next == null) openApp() else runCatching {
+                ContextCompat.startForegroundService(this@PresetTileService,
+                    Intent(this@PresetTileService, EqProcessingService::class.java)
+                        .setAction(EqProcessingService.ACTION_SET_PRESET)
+                        .putExtra(EqProcessingService.EXTRA_NAME, next))
+            }.onFailure { Log.w("PresetTile", "Could not change the preset", it) }
+        }
+    }
+
+    /** No favourites yet: open EQify, where presets are starred. */
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun openApp() {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+                startActivityAndCollapse(PendingIntent.getActivity(this, 120, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            else @Suppress("DEPRECATION") startActivityAndCollapse(intent)
+        }.onFailure { Log.w("PresetTile", "Could not open EQify", it) }
+    }
+
+    private fun update(active: String, noFavourites: Boolean, running: Boolean) {
+        val tile = qsTile ?: return
+        tile.label = "EQ preset"
+        tile.state = if (running && !noFavourites) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        val text = if (noFavourites) "Star presets first" else active
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) tile.subtitle = text
+        tile.contentDescription = if (noFavourites) "EQ preset. Star presets in EQify first" else "EQ preset, $text. Tap for the next favourite"
+        tile.icon = Icon.createWithResource(this, R.drawable.ic_sym_star)
         tile.updateTile()
     }
 

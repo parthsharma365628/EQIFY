@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:initialLayout="@layout/widget_eqify"
+    android:previewLayout="@layout/widget_eqify_preview"
+    tools:targetApi="s"
     android:minWidth="180dp"
     android:minHeight="56dp"
     android:minResizeWidth="140dp"

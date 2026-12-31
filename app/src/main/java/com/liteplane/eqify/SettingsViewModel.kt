@@ -173,8 +173,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun backupFileName(): String = BackupCodec.fileName(java.time.LocalDate.now().toString())
 
-    private suspend fun currentBackupData(): BackupData =
-        repository.exportBackupData().copy(importedCorrections = customProfiles.profiles.value)
+    private suspend fun currentBackupData() = getApplication<EqifyApplication>().currentBackupData()
+
+    // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
+    val indianGenres = repository.indianGenres
+    val gentleStart = repository.gentleStart
+    val toneTilt = repository.toneTilt
+    fun setToneTilt(value: Float) { viewModelScope.launch { repository.setToneTilt(value) } }
+    fun setIndianGenres(enabled: Boolean) { viewModelScope.launch { repository.setIndianGenres(enabled) } }
+    fun setGentleStart(enabled: Boolean) { viewModelScope.launch { repository.setGentleStart(enabled) } }
+
+    val autoBackup = repository.autoBackup
+    fun turnOnAutoBackup(folder: android.net.Uri) {
+        viewModelScope.launch { AutoBackup.turnOn(getApplication(), folder) }
+    }
+    fun turnOffAutoBackup() { viewModelScope.launch { AutoBackup.turnOff(getApplication()) } }
 
     fun exportBackup(uri: android.net.Uri) {
         val app = getApplication<Application>()
@@ -225,8 +238,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 applyBackup(target)
                 _undoSnapshot.value = before
                 _restorePreview.value = null
-                _backupMessage.value = if (merge) "Added ${preview.data.summary()} from the backup."
-                    else "Restored ${preview.data.summary()}."
+                _backupMessage.value = if (merge) BackupCodec.added(before, target).let {
+                        if (it.isEmpty) "Nothing new to add. Your settings stay as they were."
+                        else "Added ${it.summary()} from the backup. Your settings stay as they were."
+                    } else "Restored ${preview.data.summary()}."
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { _backupMessage.value = "Could not restore: ${e.message}" }
             finally { _backupBusy.value = false }
@@ -267,6 +282,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun setLoudnessCompensation(enabled: Boolean) { viewModelScope.launch { repository.setLoudnessCompensation(enabled) } }
     fun setVolumeCapEnabled(enabled: Boolean) { viewModelScope.launch { repository.setVolumeCapEnabled(enabled) } }
     fun setVolumeCapLevel(value: Float) { viewModelScope.launch { repository.setVolumeCapLevel(value) } }
+    val nightMode = repository.nightMode
+    val nightModeUnsupported = EqEngine.nightModeUnsupported
+    fun setNightMode(mode: NightModeSetting) { viewModelScope.launch { repository.setNightMode(mode) } }
+    val quietHoursEnabled = repository.quietHoursEnabled
+    val quietHoursStart = repository.quietHoursStart
+    val quietHoursEnd = repository.quietHoursEnd
+    fun setQuietHoursEnabled(enabled: Boolean) { viewModelScope.launch { repository.setQuietHoursEnabled(enabled) } }
+    fun setQuietHoursStart(hour: Int) { viewModelScope.launch { repository.setQuietHoursStart(hour) } }
+    fun setQuietHoursEnd(hour: Int) { viewModelScope.launch { repository.setQuietHoursEnd(hour) } }
     // ── Batch 4 (FEATURES_BATCH4_PLAN.md) ─────────────────────────────
     val balance = repository.balance
     val haptics = repository.haptics
@@ -280,6 +304,46 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val listeningDose = repository.listeningDose
     val limiterStatusForBalance = EqEngine.limiterDiagnosticStatus
     fun setBalance(value: Float) { viewModelScope.launch { repository.setBalance(value) } }
+    /** "Turn off" in What's changing your sound (FEATURES_BATCH20_PLAN.md B). */
+    fun turnOff(what: ActiveSound.Off) {
+        when (what) {
+            ActiveSound.Off.BASS -> viewModelScope.launch { DeviceSoundCoordinator.setBass(0f) }
+            ActiveSound.Off.TONE -> setToneTilt(0f)
+            ActiveSound.Off.LOUDNESS -> setLoudnessCompensation(false)
+            ActiveSound.Off.NIGHT -> setNightMode(NightModeSetting.OFF)
+            ActiveSound.Off.BALANCE -> setBalance(0f)
+            ActiveSound.Off.MONO -> setForceMono(false)
+            ActiveSound.Off.VOLUME_LIMIT -> setVolumeCapEnabled(false)
+            ActiveSound.Off.QUIET_HOURS -> setQuietHoursEnabled(false)
+        }
+    }
+    private val _extrasBefore = MutableStateFlow<ActiveSound.Facts?>(null)
+    /** What "Turn all off" replaced, for Undo; null when there is nothing to undo. */
+    val extrasBefore = _extrasBefore.asStateFlow()
+
+    fun turnExtrasOff(facts: ActiveSound.Facts) {
+        val on = ActiveSound.extras(ActiveSound.items(facts))
+        if (on.isEmpty()) return
+        _extrasBefore.value = facts
+        on.forEach(::turnOff)
+    }
+
+    fun undoExtrasOff() {
+        val before = _extrasBefore.value ?: return
+        _extrasBefore.value = null
+        ActiveSound.extras(ActiveSound.items(before)).forEach {
+            when (it) {
+                ActiveSound.Off.BASS -> viewModelScope.launch { DeviceSoundCoordinator.setBass(before.bassDb) }
+                ActiveSound.Off.TONE -> setToneTilt(before.toneTilt)
+                ActiveSound.Off.LOUDNESS -> setLoudnessCompensation(true)
+                ActiveSound.Off.NIGHT -> setNightMode(before.nightMode)
+                ActiveSound.Off.BALANCE -> setBalance(before.balance)
+                ActiveSound.Off.MONO -> setForceMono(true)
+                ActiveSound.Off.VOLUME_LIMIT, ActiveSound.Off.QUIET_HOURS -> Unit
+            }
+        }
+    }
+    fun forgetExtrasUndo() { _extrasBefore.value = null }
     fun setHaptics(enabled: Boolean) { viewModelScope.launch { repository.setHaptics(enabled) } }
     fun setMiniSpectrum(enabled: Boolean) { viewModelScope.launch { repository.setMiniSpectrum(enabled) } }
     fun setDeviceVolumeMemory(enabled: Boolean) { viewModelScope.launch { repository.setDeviceVolumeMemory(enabled) } }

@@ -42,6 +42,7 @@ EQIFY/
 │     │  ├─ EqProfileManager.kt, UserPreferencesRepository.kt, GenreCurveOverrides.kt, GenreStrength.kt
 │     │  ├─ DeviceProfiles.kt, DeviceSoundCoordinator.kt, SoundLayers.kt
 │     │  ├─ VolumeBass.kt, VolumeFeatures.kt (cap, loudness), SleepTimer.kt (+ automation commands)
+│     │  ├─ QuietHours.kt, TasteQuiz.kt, HealthCheck.kt
 │     │  ├─ SpectrumSource.kt, Batch4Logic.kt (level match, balance, favourites, change log, safe listening, parametric import, spectrum)
 │     │  ├─ Batch4Android.kt (status hub, safe-listening alerts, Bass and Sleep tiles)
 │     │  ├─ BackupCodec.kt, NotificationControls.kt, ExternalControls.kt (shortcuts, Tasker)
@@ -55,7 +56,7 @@ EQIFY/
 │     │  ├─ HeadphoneDetector.kt, HeadphoneMatcher.kt, DeviceHeadphoneMemory.kt
 │     │  ├─ HomeViewModel.kt, SettingsViewModel.kt, EqTestTonePlayer.kt (+ ToneGenerator)
 │     │  ├─ screens/{Home,Eq,Headphones,Settings}Screen.kt, AppearanceSettings, DeviceSettings,
-│     │  │   WeekInSound, HomeTools (sleep, test sound, changes), SpectrumSheet
+│     │  │   WeekInSound, HomeTools (sleep, test sound, changes), SpectrumSheet, HealthCheckSheet
 │     │  ├─ ui/theme/{Theme,Palette,ThemeSettings,Type,Dimens,Contrast}.kt
 │     │  └─ ui/components/{EqIcons,Containers,Controls,ToneCurve,LayeredCurve,Overlays,Motion,ComponentPreviews}.kt
 │     ├─ test/java/com/liteplane/eqify/ # JVM unit tests (226)
@@ -351,6 +352,7 @@ and static Pages models.
 - **Sound layers:** `SoundLayers.kt` (pure layers and plain-language summary) and `ui/components/LayeredCurve.kt`. Used on the Headphones card, in EQ overflow → Show sound layers, and in the device sheet.
 - **GraphicEQ export (0.5.6):** `GraphicEqExporter.kt` (pure, `Locale.ROOT`) writes `ShareDraft.graphicEqGains`, which is tone + correction + bass summed by `EqProfileManager.combineGains` and nothing else (never loudness, level match or protection). `ShareProfileDialog`'s new last parameter `onSaveGraphicEq` shows the action only when set. Reads back through `GraphicEqImporter`.
 - **Sound per app (0.5.5):** `AppSound.kt`. Precedence: manual change, then the device preset, then the app preset, then genre. `AppSound.fixedPreset` feeds the same `fixedPreset` slot in `EqProcessingService` (renamed from `devicePreset` inside that file only; `EffectiveSound.devicePreset` keeps its name). `AppSound.APPS` is the one package list the listener uses. Stored as `app_presets` (`v1:` codec), backed up as the `appPresets` field like device profiles, and followed through preset rename and delete.
+- **Check EQify (0.5.9):** `HealthCheck.kt` (pure) and `screens/HealthCheckSheet.kt`. It only reads (its one fix that writes is ending A/B compare). The sheet and Send feedback share `HealthCheck.report`; never put song, artist or headphone names in `Facts`.
 - **Per-device sound:** `DeviceProfiles.kt` (model, codec, resolver), `DeviceSoundCoordinator.kt` and `screens/DeviceSettings.kt`.
   - The coordinator owns the effective bass (`EqState.bassBoostLevel`) and publishes effective auto-genre, device preset and strength to the EQ service.
   - Precedence: manual change this session, then the device setting, then the default. A device with its own Sound setting ends a manual override when it connects.
@@ -371,7 +373,8 @@ and static Pages models.
 
 ## 0.4.0 features (FEATURES_BATCH3_PLAN.md)
 
-- **One media-volume reader:** `EqProcessingService.refreshMediaVolume`, with its receiver registered while any of volume-aware bass, loudness or the volume cap is on.
+- **One media-volume reader:** `EqProcessingService.refreshMediaVolume`, with its receiver registered while any of volume-aware bass, loudness, the volume cap or quiet hours is on (also safe listening and per-device volume).
+  - `volumeCapEnabled`/`volumeCapLevel` in the service are the **effective** limit (user limit tightened by quiet hours via `QuietHours.effectiveCap`). Set `userCapEnabled`/`userCapLevel` instead, then `applyEffectiveCap()`.
   - It clamps to the cap, then sets `EqState.mediaVolumeFraction`.
   - `EqState` derives `appliedBassBoost` and `appliedLoudness` from it.
   - **Never add a second volume receiver.**
@@ -390,6 +393,7 @@ and static Pages models.
 - **Widget refresh:** the service calls `EqifyWidget.refresh` on snapshot, bass and sleep changes, and when it stops.
 - **Presets widget:** `PresetWidget` uses request codes 100–102 and 110 (`EqifyWidget` uses 10–12). It refreshes from `ExternalStatus.refresh` and from a favourites collector in the service.
 - **Undo** lives in `EqScreenViewModel` and records only EQ-screen edits. A new EQ-screen action that changes the tone calls `rememberForUndo()` first.
+- **Tune by ear** previews with `applyManualAdjustment` without touching `_bands`; it takes one undo snapshot at the start, and Cancel is `undo()`.
 - **Tour:** `PermissionWalkthrough` in `MainActivity` (6 steps: 3 tour pages, then the permission steps). The `eqify_onboarding/permissions_explained` flag is unchanged. `Onboarding.show()` replays it from Settings → About.
 - **Layout:** the activity handles rotation and resizing itself (`configChanges`), so it isn't recreated and the old portrait lock is gone.
   - A `NavigationRail` is used at 600 dp and wider.
@@ -431,6 +435,23 @@ and static Pages models.
   - Commands act only while the EQ service runs.
   - Keep `applicationId` and signing identical across both modules.
 
+## 0.6.0 features (FEATURES_BATCH14_PLAN.md)
+
+- **Night mode:** `NightMode.kt` (pure) holds the setting and the compressor constants. `EqEngine.setNightMode` re-attaches the processor with an MBC stage; with night mode off the `DynamicsProcessing` configuration has no such stage. It only works with Balanced protection.
+  - If the stage fails to build or enable, `EqEngine` marks it unsupported and attaches without it. Never let it cost the limiter.
+  - It is not a gain layer: the gain chain is unchanged.
+- **Hearing check:** `HearingCheck.kt` (pure curve), `HearingTonePlayer.kt` and `screens/HearingCheckSheet.kt`. While it runs, the EQ is bypassed and audio focus is held; both are restored in `onDispose`. Only the final curve is saved, as an ordinary custom correction.
+
+## 0.7.0 features (FEATURES_BATCH15_PLAN.md)
+
+- **Quick fixes:** `QuickFix.kt` (pure) and `QuickFixSheet` in `EqScreen.kt`. Fixes edit the tone like a slider does (`applyAsUnsaved`, shared with Tune by ear), one undo step each.
+- **Correction strength:** `CorrectionStrength.kt` (pure). Path A scales the correction once, before `combineGains`. `EqState.currentHeadphoneCorrection` holds the scaled values: never scale it again. Use `EqState.fullHeadphoneCorrection` only for sharing.
+
+## 0.7.1 (FEATURES_BATCH16_PLAN.md)
+
+- **Song detection:** `MediaListenerService` accepts only player notifications (`MediaNotificationRules.isPlayer`). Never go back to checking the package alone: the same apps post alerts and offers.
+- **Accessibility:** a switch row is one element: `toggleable` on the row and `onCheckedChange = null` on the `Switch` (or use `SwitchRow`).
+
 ## Release builds
 
 See `RELEASING.md`. Release builds:
@@ -469,3 +490,22 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NotHeadphones means the output is not headphones. Correction is suppressed, and safe listening and Orbit skip it.
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
+
+## 0.7.2 to 0.13.0
+
+- A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
+- Tone previews (Tune by ear, Compare presets) go through `EqScreenViewModel.previewing`; add any new preview there, so the sliders and preset name don't follow it.
+- Adding a built-in preset: `migrateLegacyCustomPresets` renames a user preset with the same name, and everything that points at it. Genres only for the Indian setting belong in `IndianGenres.NAMES`, which automatic detection skips while the setting is off.
+- Settings search: rows built on `SettingRow` are found by themselves. Give any other kind of settings row `Modifier.findable(title)`. A key in `SettingsSearch.SYNONYMS` must be the exact row title.
+- A new feature that changes the sound or volume gets an entry in `ActiveSound`.
+- The selected headphone is blank until one is chosen. Never use a real model as a default.
+- The sleep timer keeps audio focus until `isMusicActive` is false or `PAUSE_WAIT_MS` passes. Players can take seconds to stop.
+- A feature users can see gets a `WhatsNew.ITEMS` entry with its versionCode, newest first.
+- Simulator tests: `AndroidViewModel` keeps the first test's `Application` for the whole run. A test that needs app-level stores in a view model must run on its own.
+- `CorrectionRules.ownerElsewhere` decides whether the selected correction belongs to another device. Remember that device's choice before dropping it.
+- `SegmentedToggle` shrinks its text to fit, so keep labels short.
+- Undo snapshots hold preset names, so a rename or delete must also update `undoStack`.
+- `EqState.extraLayer` (loudness compensation plus overall tone) is the layer both EQ paths add after bass. A new always-on tone layer belongs there. Never put it in the slider values.
+- `setConnectVolume` in the service is the one place that sets volume when an output connects.
+- `AutoBackupRules.toDelete` is the only thing that picks files to delete in the user's folder. Keep its name pattern strict.
+- Lint has no errors for phone or watch; run `lintDebug` before a release and keep it that way.

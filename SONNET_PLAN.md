@@ -1,317 +1,419 @@
-# Sonnet build plan: 0.5.7-beta (Batch 11, cut down)
+# Sonnet build plan: 0.5.8-beta (Batch 12)
 
-Written 2026-12-11 by the planning session. Checked against the code at HEAD `69d2baa`
-(Batch 10). Design detail: [FEATURES_BATCH11_PLAN.md](FEATURES_BATCH11_PLAN.md).
+Written 2026-12-11 by the planning session, against HEAD `f88f53a` (Batch 11, 0.5.7-beta,
+280 tests passing). The previous plan is in git history at that commit.
 Follow the steps in order. **If the code doesn't match what a step says, stop and report.
-Don't guess.**
+Don't guess.** Line numbers are approximate (`~`).
 
-## What's in and what's out
+## What's in and why
 
-| | Feature | Decision |
-|---|---|---|
-| 0 | Build and test Batches 7–10 | **In, first.** Batches 8–10 have never been compiled. |
-| B | Undo the last EQ change | **In.** Small, pure core, no stored state. |
-| C | Favourite-presets widget | **In.** Reuses `ACTION_SET_PRESET` and `ExternalStatus`. |
-| A | Remember my sound for this artist | **Out.** Batch 8 artist learning already does it: fix 2 songs by an artist to "Your presets → X" in the "Wrong genre?" sheet, and their other songs get X. |
+The user can't test on a phone until after exams. So this batch takes only ideas whose
+audio path is already proven and whose new logic is pure and unit-tested.
+
+| | Feature | Effort | Decision |
+|---|---|---|---|
+| Q | **Quiet hours** | S | **In.** A schedule for the existing volume limit. No new audio code. |
+| T | **Tune by ear** ("Which sounds better?") | M | **In.** 5 A-or-B choices adjust the current tone. Previews use the existing manual path and Match loudness; saving uses the existing Save. |
+| | Night compressor | S | Out for now: changes DynamicsProcessing, needs a phone to tune. |
+| | Hearing test | M–L | Out for now: needs calibration on real headphones. |
+| | Hindi translations | M | Out for now: moves every string, large diff, needs a native check. |
+| | Finish Orbit | M–L | Out: needs listening tests. |
+
+Q and T touch different files, except `STATUS.md`, `AI.md` and the version files (Step 7).
 
 ## Rules (from CLAUDE.md, the ones this touches)
 
-- Don't touch the gain chain. B uses existing `EqState` setters; C sends the existing
-  `ACTION_SET_PRESET`.
-- Outside surfaces refresh only through `ExternalStatus.refresh()` (rule 5).
-- Don't rename any manifest component (rule 7). Don't change `EqifyWidget`'s behaviour.
-- No new setting, so no `UserPreferencesRepository` key and no `BackupCodec` entry.
-- Pure logic in its own file with a JVM test (rule 8).
-- Change only what this plan names. Don't commit. End by listing what you couldn't do or
-  verify, plus commit titles and descriptions.
+- **One media-volume receiver** (rule 2): Q adds itself to the monitor's "needed" condition in
+  `observeBatch2Settings`; it registers nothing.
+- **Gain chain unchanged.** T previews with `EqState.applyManualAdjustment` and
+  `EqState.setLevelMatchActive`, the same as moving sliders and the Match loudness switch.
+- **New settings** (rule 6): Q's keys go in `UserPreferencesRepository` and `BackupCodec.SETTINGS`.
+  T has no stored state.
+- **Automatic first:** Q is off by default. T is a menu item, never shown unasked.
+- Preference flows use `pref { }`; `combine` takes at most 5 flows (nest them).
+- Pure logic in its own file, with a JVM test. Don't commit. Report at the end.
 
-## Step 0. Build what's already there
+---
 
-1. In `EQIFY/`, `git status` must be clean apart from `.idea` and this plan's two files
-   (`SONNET_PLAN.md`, `FEATURES_BATCH11_PLAN.md`). Otherwise stop and report.
-2. **Outside the sandbox:** `.\scripts\build.ps1 test`. If it stalls for more than 5
-   minutes, stop it and ask the user to run `testDebugUnitTest` in Android Studio and
-   paste the output.
-3. Fix compile errors and failing tests in the Batch 7–10 code. Use the smallest fix
-   that matches that batch's plan. If a fix would change behaviour a plan describes,
-   stop and report.
-4. `.\scripts\build.ps1 debug` (merges the manifest and resources, which unit tests
-   don't).
-5. Note each fix in one line (file: what was wrong). They become their own commit
-   (see the end).
+## Q. Quiet hours
 
-## Step 1. B: Undo, pure part
+**What the user sees:** Settings → Sound, under "Volume limit": a switch **"Quiet hours"**,
+subtitle "From 11 pm to 7 am, media volume can't go above 50%" (using the chosen hours), or,
+when off, "Limit volume at night, on a schedule". When on, two rows of choices: **Starts**
+9 pm / 10 pm / 11 pm / 12 am, and **Ends** 6 am / 7 am / 8 am / 9 am. Defaults: 11 pm and 7 am.
 
-New file `app/src/main/java/com/liteplane/eqify/ToneUndo.kt`:
+**Behaviour:** during quiet hours the volume limit is 50% (`VolumeCap.MIN`), or the user's own
+limit if that's lower. When quiet hours start and the volume is above 50%, it drops to 50% (the
+existing clamp does this, with its change-log line and toast). When they end, nothing is raised;
+the user's own limit applies again.
+
+### Q1. Pure logic: `QuietHours.kt` (+ test)
+
+New file `app/src/main/java/com/liteplane/eqify/QuietHours.kt`:
 
 ```kotlin
 package com.liteplane.eqify
 
-/** Batch 11 B: one EQ-screen state to go back to. Lists, not arrays, so equals works in tests. */
-data class ToneSnapshot(val presetName: String, val gains: List<Float>, val unsaved: Boolean, val manual: Boolean)
+/** Batch 12 Q: a nightly volume limit. Pure; unit-tested. */
+object QuietHours {
+    const val DEFAULT_START = 23
+    const val DEFAULT_END = 7
+    const val CAP = VolumeCap.MIN
+    val START_CHOICES = listOf(21, 22, 23, 0)
+    val END_CHOICES = listOf(6, 7, 8, 9)
 
-/** Last-in, first-out, oldest dropped past [capacity]. Memory only. */
-class UndoStack<T>(private val capacity: Int = 10) {
-    private val items = ArrayDeque<T>()
-    val size: Int get() = items.size
-    fun push(item: T) { items.addLast(item); if (items.size > capacity) items.removeFirst() }
-    fun pop(): T? = items.removeLastOrNull()
-}
+    /** Stored as a float (the backup codec has no int type); anything odd falls back. */
+    fun normaliseHour(value: Float?, default: Int): Int {
+        val h = value?.takeIf { it.isFinite() }?.toInt() ?: return default
+        return if (h in 0..23) h else default
+    }
 
-object ToneUndo {
-    /** Slider changes closer together than this are one edit (one drag). */
-    const val EDIT_GAP_MS = 500L
-    fun startsNewEdit(nowMs: Long, lastChangeMs: Long?): Boolean =
-        lastChangeMs == null || nowMs - lastChangeMs > EDIT_GAP_MS
+    /** Hours run [start, end), across midnight when start > end. start == end means never. */
+    fun isQuiet(hour: Int, start: Int, end: Int): Boolean = when {
+        start == end -> false
+        start < end -> hour in start until end
+        else -> hour >= start || hour < end
+    }
+
+    /** The limit to enforce: the user's own, tightened to [CAP] during quiet hours. */
+    fun effectiveCap(capOn: Boolean, cap: Float, quiet: Boolean): Pair<Boolean, Float> =
+        if (!quiet) capOn to cap else true to (if (capOn) minOf(cap, CAP) else CAP)
+
+    /** "11 pm", "12 am", "7 am". */
+    fun label(hour: Int): String = when (hour) {
+        0 -> "12 am"; 12 -> "12 pm"
+        in 1..11 -> "$hour am"
+        else -> "${hour - 12} pm"
+    }
 }
 ```
 
-New test `app/src/test/java/com/liteplane/eqify/ToneUndoTest.kt` (JUnit 4, like
-`Batch4Test.kt`):
-- push 3, pop 3: they come back newest first; a 4th pop is null.
-- push 12 with capacity 10: size is 10 and the two oldest are gone.
-- `startsNewEdit`: null → true; 100 ms later → false; 501 ms later → true; exactly
-  500 ms → false.
+New test `app/src/test/java/com/liteplane/eqify/QuietHoursTest.kt`:
+- `isQuiet` across midnight (23 → 7): 23 yes, 2 yes, 6 yes, 7 no, 12 no, 22 no.
+- `isQuiet` same day (0 → 6): 0 yes, 5 yes, 6 no. `start == end` → never.
+- `effectiveCap`: not quiet → unchanged (both on and off); quiet with the cap off → (true, 0.5);
+  quiet with the user cap 0.7 → (true, 0.5); quiet with the user cap 0.5 → (true, 0.5).
+- `normaliseHour`: null, NaN, -1, 24 → default; 22.0f → 22.
+- `label`: 0, 7, 12, 21, 23.
 
-## Step 2. B: Undo in the EQ view model
+### Q2. Preferences and backup
 
-File: `app/src/main/java/com/liteplane/eqify/screens/EqScreen.kt`, class
-`EqScreenViewModel` (~line 105).
+`UserPreferencesRepository.kt`, next to the volume cap keys (~line 115):
+- Keys: `QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")`,
+  `QUIET_HOURS_START = floatPreferencesKey("quiet_hours_start")`,
+  `QUIET_HOURS_END = floatPreferencesKey("quiet_hours_end")`.
+- Flows and setters next to `volumeCapEnabled` (~line 247), with `pref { }`:
+  `quietHoursEnabled` (default false), `quietHoursStart` / `quietHoursEnd` as `Int` through
+  `QuietHours.normaliseHour(it[key], QuietHours.DEFAULT_START / DEFAULT_END)`. The setters store
+  `hour.toFloat()`.
 
-1. Fields, next to `_hasUnsavedChanges` (~line 185):
-   ```kotlin
-   // shortcut: undo covers EQ-screen edits only; widget, Tasker and auto-genre changes aren't recorded. Record them in EqState if users ask.
-   private val undoStack = UndoStack<ToneSnapshot>()
-   private var lastBandChangeMs: Long? = null
-   private val _canUndo = MutableStateFlow(false)
-   val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
-   ```
+`BackupCodec.kt` `SETTINGS` (~line 62), after `volume_cap_level`: the three keys
+(`BOOLEAN`, `FLOAT`, `FLOAT`). Check how restored FLOAT values are validated; the read-side
+`normaliseHour` already covers bad values. If backup tests list every key, add these there.
+
+### Q3. Service
+
+`EqProcessingService.kt`:
+1. Fields next to `volumeCapEnabled` / `volumeCapLevel` (~line 83):
+   `private var userCapEnabled = false`, `private var userCapLevel = VolumeCap.DEFAULT`,
+   `private var quietNow = false`.
 2. Helper:
    ```kotlin
-   private fun rememberForUndo() {
-       val manual = EqState.manualOverrideActive.value
-       val gains = if (manual) EqState.baseToneGains.value else EqState.activeToneGains.value
-       undoStack.push(ToneSnapshot(_activePreset.value, gains.toList(), _hasUnsavedChanges.value, manual))
-       _canUndo.value = true
+   /** volumeCapEnabled/volumeCapLevel are what every clamp reads; quiet hours tighten them. */
+   private fun applyEffectiveCap() {
+       val (on, level) = QuietHours.effectiveCap(userCapEnabled, userCapLevel, quietNow)
+       volumeCapEnabled = on
+       volumeCapLevel = level
    }
    ```
-   It reads gains the same way `updateBand` does (~line 259).
-3. Call `rememberForUndo()` as the **first line** of:
-   - `selectPreset` (~line 227)
-   - `resetCurrentPreset` (~line 275)
-   - `applyUnsavedTone` (~line 659)
-4. In `updateBand` (~line 256), after the `isFinite` check:
+   The three existing readers (`refreshMediaVolume` ~line 256, device-volume restore ~line 301,
+   fade restore ~line 483) stay unchanged: they now get the effective values.
+3. In `observeBatch2Settings` (~line 358): set `userCapEnabled = capOn`, `userCapLevel = cap`
+   instead of writing `volumeCapEnabled` / `volumeCapLevel` directly, then call
+   `applyEffectiveCap()` before `refreshMediaVolume()`.
+4. Same function, new collector (rule 2: no new receiver):
    ```kotlin
-   val now = android.os.SystemClock.elapsedRealtime()
-   if (ToneUndo.startsNewEdit(now, lastBandChangeMs)) rememberForUndo()
-   lastBandChangeMs = now
-   ```
-   This makes one snapshot per drag, without changing the slider composable. The precise
-   dialog and the accessibility `setProgress` path also go through `updateBand`, so
-   they're covered too.
-5. `undo()`:
-   ```kotlin
-   fun undo() {
-       val s = undoStack.pop() ?: return
-       _canUndo.value = undoStack.size > 0
-       presetSelectionJob?.cancel()
-       lastBandChangeMs = null
-       val gains = s.gains.toFloatArray()
-       _activePreset.value = s.presetName
-       _bands.value = s.gains
-       _hasUnsavedChanges.value = s.unsaved
-       when {
-           !s.manual -> EqState.restorePreset(s.presetName, gains)   // back to automatic
-           s.unsaved -> EqState.applyManualAdjustment(gains, s.presetName)
-           else -> EqState.applyManualPreset(s.presetName, gains)
-       }
+   serviceScope.launch {
+       combine(repository.quietHoursEnabled, repository.quietHoursStart, repository.quietHoursEnd) { on, s, e -> Triple(on, s, e) }
+           .collectLatest { (on, start, end) ->
+               quietOn = on
+               setVolumeMonitor(/* same expression as above */)
+               while (true) {
+                   val quiet = on && QuietHours.isQuiet(java.time.LocalTime.now().hour, start, end)
+                   if (quiet != quietNow) { quietNow = quiet; applyEffectiveCap(); refreshMediaVolume() }
+                   if (!on) break
+                   delay(60_000)   // checking once a minute follows clock and time-zone changes too
+               }
+           }
    }
    ```
-   Check that `restorePreset`, `applyManualAdjustment` and `applyManualPreset` in
-   `EqState.kt` (~lines 164–203) still have these signatures. `undo()` must not call
-   `rememberForUndo()`.
-6. UI: in the EQ header row (~line 864, `Row` with the "Equalizer" title), before the
-   Save button:
-   ```kotlin
-   val canUndo by vm.canUndo.collectAsState()
-   if (canUndo) TextAction("Undo", onClick = { vm.undo() })
-   ```
-   Put the `collectAsState` with the other `collectAsState` lines near ~line 716, not
-   inside the `Row`. No icon and no new drawable: `TextAction`'s icon is optional.
+   - Add a field `private var quietOn = false`, and add `|| quietOn` to the monitor's "needed"
+     expression in **both** places it's computed (the existing collector and this one). Better:
+     move the expression into one small `private fun updateVolumeMonitor()` that both call, using
+     fields (store `bass`, `loud`, `safe`, `devVol` in fields if they aren't already). Check
+     `setVolumeMonitor`'s current call sites first; if there are others, stop and report.
+   - Import `collectLatest` and `delay` if missing. `minSdk` is 26, so `LocalTime` is fine.
+5. Nothing else in the service changes.
 
-## Step 3. C: widget, pure part
+### Q4. Settings UI
 
-New file `app/src/main/java/com/liteplane/eqify/PresetWidgetLogic.kt`:
+`SettingsViewModel.kt` (~line 264): expose the three flows and setters, like `volumeCapEnabled`.
+
+`SettingsScreen.kt`, right after the volume limit's `SegmentedToggle` block (~line 334), before
+its `RowDivider()`:
+```kotlin
+RowDivider()
+SwitchRow(
+    title = "Quiet hours",
+    subtitle = if (quietEnabled) "From ${QuietHours.label(quietStart)} to ${QuietHours.label(quietEnd)}, media volume can't go above 50%"
+        else "Limit volume at night, on a schedule",
+    checked = quietEnabled, onCheckedChange = vm::setQuietHoursEnabled, icon = EqIcons.Bedtime
+)
+if (quietEnabled) {
+    // "Starts" and "Ends" labels, then a SegmentedToggle each, with the same modifier as the volume limit's
+    SegmentedToggle(options = QuietHours.START_CHOICES, selected = quietStart, onSelect = vm::setQuietHoursStart, label = { QuietHours.label(it) }, ...)
+    SegmentedToggle(options = QuietHours.END_CHOICES, selected = quietEnd, onSelect = vm::setQuietHoursEnd, label = { QuietHours.label(it) }, ...)
+}
+```
+- Collect the three flows next to `volumeCapEnabled` (~line 66).
+- Put a small caption `Text` ("Starts" / "Ends", the muted style used elsewhere in the screen)
+  above each toggle. If the screen has no such caption style, put the words in the label lambda
+  instead ("Starts 11 pm" is too long; then use a 2-line `SettingRow` subtitle). Keep it simple.
+- If a restored backup holds an hour that isn't one of the choices (e.g. 1 am), the toggle shows
+  nothing selected. That's acceptable; don't add choices.
+
+---
+
+## T. Tune by ear
+
+**What the user sees:** EQ screen overflow menu → **"Tune by ear"**. A sheet:
+- Title "Tune by ear", subtitle "Step 2 of 5". One line: "Play some music. Listen to A, then B,
+  and pick the one you like." If nothing is playing (`NowPlayingState.observation.value == null`),
+  the line says "Play some music first, then come back." and the buttons still work.
+- Two large toggle buttons **A** and **B**: tapping one plays that version now (the selected one is
+  highlighted). A is selected when a step opens.
+- Three actions: **"I prefer A"**, **"I prefer B"**, **"No difference"**. **Cancel** in the sheet
+  actions.
+- After step 5: the sheet closes, the sliders show the result as unsaved changes, and a snackbar or
+  the existing message line says "Tap Save to keep it for every <Genre> song" (customisable built-in
+  genre) or "Tap Save to keep it" (anything else).
+- Match loudness is on during the quiz, so the louder version doesn't win just for being louder. It
+  returns to what it was afterwards.
+
+**The 5 steps** (bands: 0 = 60 Hz, 1 = 170 Hz, 3–5 = 600 Hz–3 kHz, 6–7 = 6–12 kHz):
+1. Bass ±3 dB (bands 0–1)
+2. Treble ±3 dB (bands 6–7)
+3. Mids ±2 dB (bands 3–5)
+4. Bass ±1.5 dB
+5. Treble ±1.5 dB
+
+Each step compares "more" with "less" around the current result. Which of A and B is "more" is
+random for each step, so the label gives nothing away. "No difference" keeps the current result.
+
+### T1. Pure logic: `TasteQuiz.kt` (+ test)
+
+New file `app/src/main/java/com/liteplane/eqify/TasteQuiz.kt`:
 
 ```kotlin
 package com.liteplane.eqify
 
-/** Batch 11 C: which preset buttons the widget shows. Pure; unit-tested. */
-object PresetWidgetLogic {
-    const val MAX_BUTTONS = 3
-    data class Button(val name: String, val active: Boolean)
+/** Batch 12 T: five A-or-B choices that nudge the tone. Pure; unit-tested. */
+object TasteQuiz {
+    data class Step(val bands: IntRange, val deltaDb: Float)
+    enum class Choice { A, B, SAME }
 
-    fun buttons(favourites: List<String>, available: Collection<String>, active: String): List<Button> =
-        PresetFavorites.present(favourites, available).take(MAX_BUTTONS)
-            .map { Button(it, it.equals(active, ignoreCase = true)) }
+    val STEPS = listOf(Step(0..1, 3f), Step(6..7, 3f), Step(3..5, 2f), Step(0..1, 1.5f), Step(6..7, 1.5f))
+
+    /** The tone with this step's bands moved up (sign +1) or down (-1), kept within ±12 dB. */
+    fun shifted(base: List<Float>, step: Step, sign: Int): List<Float> =
+        base.mapIndexed { i, g -> if (i in step.bands) (g + sign * step.deltaDb).coerceIn(-12f, 12f) else g }
+
+    /** A and B for a step. When [aIsMore] is false, A is the "less" version. */
+    fun candidates(base: List<Float>, step: Step, aIsMore: Boolean): Pair<List<Float>, List<Float>> {
+        val more = shifted(base, step, +1); val less = shifted(base, step, -1)
+        return if (aIsMore) more to less else less to more
+    }
+
+    fun answer(base: List<Float>, step: Step, aIsMore: Boolean, choice: Choice): List<Float> {
+        val (a, b) = candidates(base, step, aIsMore)
+        return when (choice) { Choice.A -> a; Choice.B -> b; Choice.SAME -> base }
+    }
 }
 ```
 
-`PresetFavorites.present` is in `Batch4Logic.kt`. Reuse it; don't copy it. Labels are the
-names as they are: built-in preset names are already display names, and the EQ screen's
-Favourites list shows them raw.
+New test `app/src/test/java/com/liteplane/eqify/TasteQuizTest.kt`:
+- `shifted` moves only the step's bands; the other bands stay unchanged.
+- Clamping: a band at +11 with +3 → +12; at -11 with -3 → -12.
+- `candidates` with `aIsMore` true and false swap A and B.
+- `answer`: A, B and SAME, for both `aIsMore` values.
+- Five "more" answers from flat: bass bands +4.5, treble bands +4.5, mids +2, the 310 Hz band 0.
+- `STEPS` has 5 entries, and every band index is in 0..7.
 
-New test `app/src/test/java/com/liteplane/eqify/PresetWidgetLogicTest.kt`:
-- 0 favourites → empty.
-- 2 favourites → 2 buttons, in favourite order.
-- 5 favourites → the first 3.
-- A favourite missing from `available` is skipped, and the next one takes its place.
-- "rock" active marks "Rock" (case-insensitive), and only that one.
-- "Custom" active → none marked.
+### T2. View model (`EqScreenViewModel` in `screens/EqScreen.kt`)
 
-## Step 4. C: resources
+Batch 11 added `rememberForUndo()` and `undo()`. Reuse them: the quiz is one undo step.
 
-1. `res/layout/widget_presets.xml`: the same root as `widget_eqify.xml` (horizontal
-   `LinearLayout`, `@drawable/widget_background`, `gravity="center_vertical"`, 12dp
-   padding), id `widget_presets_root`. Children:
-   - `TextView` `widget_preset_empty`: width 0dp, weight 1, `@color/widget_text_muted`,
-     13sp, `maxLines="2"`, `ellipsize="end"`, text "Star presets in EQify to show them here".
-   - Three `TextView`s, `widget_preset_0`, `widget_preset_1` and `widget_preset_2`:
-     width 0dp, weight 1, height 40dp, `layout_marginStart="8dp"` on `_1` and `_2`,
-     `@drawable/widget_button`, `gravity="center"`, `maxLines="1"`, `ellipsize="end"`,
-     13sp, `@color/widget_text`, padding start and end 12dp, `visibility="gone"`.
-2. `res/drawable/widget_button_active.xml`: copy `widget_button.xml`, with colour
-   `@color/widget_button_active`.
-3. `res/values/widget_colors.xml` and `res/values-night/widget_colors.xml`: add
-   `widget_button_active` (the app's accent from `ui/theme`, light and dark) and
-   `widget_text_on_active`. Text on the active button needs contrast of at least 4.5:1.
-   If `ThemeContrastTest.kt` checks colours from a simple list, add this pair there.
-4. `res/xml/widget_presets_info.xml`: copy `widget_eqify_info.xml`. Change
-   `initialLayout` to `@layout/widget_presets`, `minWidth` to `250dp`,
-   `targetCellWidth` to `4`, and `description` to `@string/widget_presets_description`.
-5. `res/values/strings.xml`: `widget_presets_description` = "Your first 3 favourite
-   presets, one tap to apply".
+```kotlin
+// ── Tune by ear (Batch 12 T) ──────────────────────────────────────
+data class QuizUi(val stepIndex: Int, val aIsMore: Boolean, val playingA: Boolean)
+private val _quiz = MutableStateFlow<QuizUi?>(null)
+val quiz: StateFlow<QuizUi?> = _quiz.asStateFlow()
+private var quizTone: List<Float> = emptyList()
+private var levelMatchBefore = false
 
-## Step 5. C: `PresetWidget.kt`
+fun startQuiz() {
+    rememberForUndo()
+    quizTone = _bands.value
+    levelMatchBefore = EqState.levelMatchActive.value
+    EqState.setLevelMatchActive(true)
+    _quiz.value = QuizUi(0, kotlin.random.Random.nextBoolean(), playingA = true)
+    playQuizCandidate()
+}
 
-New file next to `EqifyWidget.kt`. Copy its structure: `AppWidgetProvider`, `onUpdate`
-with `goAsync()`, a companion with `TAG`, `scope`, `refresh(context)` (returns early
-when no widget exists, using `ComponentName(app, PresetWidget::class.java)`), and a
-suspend `render`, with the same try/catch logging.
+fun playQuiz(a: Boolean) { _quiz.value = _quiz.value?.copy(playingA = a); playQuizCandidate() }
 
-`render(context, manager, ids)`:
-1. Get `repository` the same way `EqifyWidget.render` does.
-2. `favourites = repository.favoritePresets.first()`
-3. `available = EqProfileManager.defaultProfiles.keys + repository.customPresetNames.first()`.
-   This is the same list as `EqScreenViewModel.allPresetNames` (~line 123).
-4. `active = repository.processingSnapshot.first().activeProfile`. This is the source
-   `EqifyWidget` uses, so it's right when the service is stopped too.
-5. `buttons = PresetWidgetLogic.buttons(favourites, available, active)`
-6. `RemoteViews(context.packageName, R.layout.widget_presets)`:
-   - **No buttons:** show `widget_preset_empty`, hide the 3 buttons. Tapping the root
-     opens `MainActivity`: copy `EqifyWidget`'s `getActivity` intent and flags, with
-     request code **110**.
-   - **Otherwise:** hide the empty text. For each `i` in 0..2, with
-     `id = listOf(R.id.widget_preset_0, R.id.widget_preset_1, R.id.widget_preset_2)[i]`:
-     - No button `i`: `setViewVisibility(id, View.GONE)`.
-     - Otherwise: visible; `setTextViewText(id, name)`;
-       `setInt(id, "setBackgroundResource", if (active) R.drawable.widget_button_active else R.drawable.widget_button)`;
-       `setTextColor(id, ContextCompat.getColor(context, if (active) R.color.widget_text_on_active else R.color.widget_text))`;
-       `setContentDescription(id, if (active) "$name, in use" else "Use $name")`;
-       `setOnClickPendingIntent(id, PendingIntent.getForegroundService(context, 100 + i, Intent(context, EqProcessingService::class.java).setAction(EqProcessingService.ACTION_SET_PRESET).putExtra(EqProcessingService.EXTRA_NAME, name), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))`.
-   - Request codes 100–102 and 110 don't clash with `EqifyWidget`'s 10–12. They must
-     differ per button, or Android merges the intents.
-7. `manager.updateAppWidget(ids, views)`
+fun answerQuiz(choice: TasteQuiz.Choice) {
+    val q = _quiz.value ?: return
+    quizTone = TasteQuiz.answer(quizTone, TasteQuiz.STEPS[q.stepIndex], q.aIsMore, choice)
+    if (q.stepIndex + 1 < TasteQuiz.STEPS.size) {
+        _quiz.value = QuizUi(q.stepIndex + 1, kotlin.random.Random.nextBoolean(), playingA = true)
+        playQuizCandidate()
+    } else finishQuiz()
+}
 
-Don't change `EqProcessingService.applyPresetByName`. It already matches names
-case-insensitively, calls `EqState.applyManualPreset` and saves the last preset.
+fun cancelQuiz() {
+    if (_quiz.value == null) return
+    _quiz.value = null
+    EqState.setLevelMatchActive(levelMatchBefore)
+    undo()   // back to the state before the quiz
+}
 
-## Step 6. C: manifest
+private fun playQuizCandidate() {
+    val q = _quiz.value ?: return
+    val (a, b) = TasteQuiz.candidates(quizTone, TasteQuiz.STEPS[q.stepIndex], q.aIsMore)
+    EqState.applyManualAdjustment((if (q.playingA) a else b).toFloatArray(), _activePreset.value)
+}
 
-In `app/src/main/AndroidManifest.xml`, right after the `.EqifyWidget` receiver (~line
-169), add a `.PresetWidget` receiver with the same shape:
-`android:exported="false"` (as `EqifyWidget` has), `android:label="EQify presets"`, the
-`android.appwidget.action.APPWIDGET_UPDATE` filter, and `android.appwidget.provider`
-metadata pointing at `@xml/widget_presets_info`. Touch nothing else.
+private fun finishQuiz() {
+    _quiz.value = null
+    EqState.setLevelMatchActive(levelMatchBefore)
+    if (isDefaultPreset(_activePreset.value) && !GenreCurveOverrides.isCustomisable(_activePreset.value)) {
+        _activePreset.value = "Custom"   // same rule as updateBand
+    }
+    _bands.value = quizTone
+    _hasUnsavedChanges.value = true
+    EqState.applyManualAdjustment(quizTone.toFloatArray(), _activePreset.value)
+    // then show the message (see T3)
+}
+```
 
-## Step 7. C: refresh hooks
+- Check `isDefaultPreset` is reachable from the view model. It's at ~line 724 in the screen
+  composable; if it isn't in the view model, use `EqProfileManager.defaultProfiles.containsKey(name)`
+  inline, as it does.
+- `_bands` is not updated during previews, so the sliders don't give away which one is "more".
+  Undo stays correct because `startQuiz` takes the snapshot first.
+- For the end message, use the EQ screen's existing transient message mechanism (the one
+  `exportShareToGraphicEq` uses for `Saved "<name>" as GraphicEQ.`). Text: if
+  `GenreCurveOverrides.isCustomisable(_activePreset.value)` → `Tap Save to keep it for every ${_activePreset.value} song`,
+  else `Tap Save to keep it`.
+- `cancelQuiz()` must also run if the screen leaves while a quiz is open: call it from the
+  existing `DisposableEffect(Unit) { onDispose { ... } }` (~line 776) **before** the existing
+  `setLevelMatchActive(false)`. The order matters: cancel restores, then the screen's own dispose
+  switches level match off as it does today.
 
-1. `Batch4Android.kt`, `ExternalStatus.refresh`: add `PresetWidget.refresh(context)` right
-   after `EqifyWidget.refresh(context)`.
-2. **Active highlight: no code needed.** `EqProcessingService.observeProcessingSnapshot`
-   (~line 224) already calls `ExternalStatus.refresh` whenever `EqState.activePresetName`
-   changes. That covers picks from the app, the widget and Tasker.
-3. **Favourites change.** Nothing refreshes widgets on preference changes today. Add:
-   - In `EqProcessingService`, next to the `EqState.bassBoostLevel` collector (~line 412):
-     ```kotlin
-     // The presets widget shows favourites: star, reorder, rename, delete and restore all change them.
-     serviceScope.launch {
-         repository.favoritePresets.distinctUntilChanged().collect { ExternalStatus.refresh(this@EqProcessingService) }
-     }
-     ```
-     Use the `repository` that function already has in scope, or get it the same way the
-     surrounding code does. Import `distinctUntilChanged` if it's missing.
-   - In `EqScreenViewModel.toggleFavorite` and `moveFavorite` (~lines 113–116), after
-     `editFavoritePresets`, inside the same `launch`:
-     `ExternalStatus.refresh(getApplication())`. This covers a stopped service. Above
-     `toggleFavorite`, add:
-     `// shortcut: rename, delete and restore refresh the widget only while the service runs; add a repository-level hook if users see stale buttons.`
+### T3. UI
 
-## Step 8. Build and test
+In `EqScreen.kt`:
+1. Overflow menu (~line 921), after "Reset to saved":
+   `MenuItem("Tune by ear", EqIcons.Tune) { menuOpen = false; vm.startQuiz() }`.
+2. `val quiz by vm.quiz.collectAsState()` with the other state lines (~line 716).
+3. `quiz?.let { TuneByEarSheet(it, playing = NowPlayingState.observation.collectAsState().value != null, onPlay = vm::playQuiz, onAnswer = vm::answerQuiz, onCancel = vm::cancelQuiz) }`,
+   next to the other sheets and dialogs (~line 845).
+4. New private composable `TuneByEarSheet`, built from `EqSheet` (title, subtitle
+   `"Step ${q.stepIndex + 1} of ${TasteQuiz.STEPS.size}"`, `onDismiss = onCancel`,
+   `actions = { TextAction("Cancel", onCancel) }`), with:
+   - the instruction line (two texts, playing or not);
+   - a `Row` of two equal-width buttons "A" and "B". Use the selectable components the screen
+     already has (for example the `PillChip` / `SegmentedToggle` style). The selected one shows it's
+     playing: `SegmentedToggle(options = listOf(true, false), selected = q.playingA, onSelect = onPlay, label = { if (it) "A" else "B" })`
+     is the smallest choice;
+   - three buttons: `TonalButton("I prefer A")`, `TonalButton("I prefer B")`,
+     `TextAction("No difference")`.
+   - Content descriptions: the A/B toggle reads "Play version A" / "Play version B".
+5. No new icons, colours or strings files.
+
+---
+
+## Step 5. Build and test
 
 1. Outside the sandbox: `.\scripts\build.ps1 test`, then `.\scripts\build.ps1 debug`.
-   The same stall rule as Step 0 applies.
-2. Fix what fails in the B and C code. Report the pass and fail counts.
-3. Don't claim any device check. List these for the user:
-   - **Undo:** pick a preset, drag a slider, and tap Reset. Undo three times, and each
-     step comes back. Once it's back to automatic, the genre EQ resumes.
-   - **Widget:** add "EQify presets" and star 2 presets. Tap one: the EQ screen shows
-     it, and its button is highlighted. Unstar one in the app: the widget drops it.
-     Pause EQ, then tap a button: the service starts and the preset applies.
+   If the script stalls for more than 5 minutes, stop it and ask the user to run
+   `testDebugUnitTest` in Android Studio.
+2. Fix what fails in Q's and T's code. Report the pass and fail counts (expect 280 plus the new
+   tests).
+3. Don't claim a device check. List these checks for the user:
+   - **Q:** set quiet hours to start this hour (or change the phone clock). Within a minute the
+     volume drops to 50%, and it can't be raised above that. Turn the switch off, and the normal
+     limit applies again.
+   - **T:** with music playing, open Tune by ear. A and B sound different and about equally loud.
+     Finish the 5 steps, then Save. On a genre preset, the next song of that genre uses it.
+     Cancel halfway: the sound is back to how it was.
 
-## Step 9. Docs and version
+## Step 6. Not in this batch
+
+Don't add: custom quiet-hours times beyond the 4+4 choices, a quiet-hours EQ curve, more quiz
+steps, a quiz for headphone correction, or a quiz history. Each would be an option nobody has
+asked for yet.
+
+## Step 7. Docs and version
 
 1. `STATUS.md`:
-   - "Core sound" table, a new top row: `| Undo | 0.5.7 | Built | EQ screen header, up to 10 steps: preset picks, slider drags (one per drag), Reset, "Use now". Memory only; changes from the widget, Tasker or auto-genre aren't recorded. Not device-tested. |`
-   - "Controls outside the app" table: `| Favourite-presets widget | 0.5.7 | Built | 4×1, first 3 favourites, the one in use highlighted. Taps use ACTION_SET_PRESET. Refreshes via ExternalStatus and when favourites change. Not device-tested. |`
-   - The "Last updated" line: 2026-12-?? (the actual date), **0.5.7-beta** (versionCode 13).
-   - If Step 0 built and tested Batches 7–10, remove their "Not compiled or tested"
-     wording, but keep "not device-tested".
+   - "Listening health" table: `| Quiet hours | 0.5.8 | Built | A nightly schedule (choices 9 pm–12 am to 6–9 am) that tightens the volume limit to 50%. Checked once a minute in the service; drops the volume when it starts, never raises it. Off by default. Backed up. Not device-tested. |`
+   - "Core sound" table: `| Tune by ear | 0.5.8 | Built | EQ screen menu: 5 A-or-B choices (bass, treble, mids, then finer bass and treble), random A/B order, Match loudness on during the quiz. Result shown as unsaved changes; Save keeps it (a genre's curve, for customisable genres). One undo step. Not device-tested. |`
+   - The "Last updated" line: the actual date and **0.5.8-beta** (versionCode 14).
 2. `AI.md`:
-   - In the file tree (~line 48), add `PresetWidget.kt`, `PresetWidgetLogic.kt` and
-     `ToneUndo.kt`.
-   - Line ~290 says "no home-screen widget exists". That's stale: say both widgets
-     exist.
-   - Widget rules (~lines 386–390): `PresetWidget` uses request codes 100–102 and 110,
-     and it refreshes from `ExternalStatus.refresh` and the favourites collector in the
-     service.
-   - Status hub (~line 413): add `PresetWidget` to the list of surfaces.
-   - One rule: "Undo lives in `EqScreenViewModel` and records only EQ-screen edits. A new
-     EQ-screen action that changes the tone calls `rememberForUndo()` first."
-3. `app/build.gradle.kts` **and** `wear/build.gradle.kts`: `versionCode = 13`,
-   `versionName = "0.5.7-beta"`.
-4. `../eqify-releases/release-notes/v0.5.7-beta.md`, in the style of
-   `v0.5.6-beta.md` (title line, the install paragraph with `EQify-0.5.7-beta.apk`,
-   "New", "Feedback"). Title: `EQify 0.5.7 beta: undo and a presets widget.` New:
-   - **Undo.** The Equalizer screen has an Undo button. It goes back up to 10 changes:
-     preset picks, slider moves and Reset.
-   - **Presets widget.** A home-screen widget with your first 3 favourite presets. Tap
-     one to use it; the one in use is highlighted. Star presets on the Equalizer screen
-     to choose them.
-   - If Step 0 fixed something users would notice, add a "Fixed" list.
-5. `PRIVACY.md`: no change. Nothing new is stored, and nothing leaves the phone.
-6. `FEATURES_BATCH11_PLAN.md` correction log: one row per Step 0 fix and per deviation
-   from this plan.
+   - File tree: add `QuietHours.kt` and `TasteQuiz.kt`.
+   - Volume rules: "`volumeCapEnabled`/`volumeCapLevel` in the service are the **effective**
+     limit (user limit tightened by quiet hours via `QuietHours.effectiveCap`). Set
+     `userCapEnabled`/`userCapLevel` instead, then `applyEffectiveCap()`."
+   - EQ screen: "Tune by ear previews with `applyManualAdjustment` without touching `_bands`; it
+     takes one undo snapshot at the start, and Cancel is `undo()`."
+3. `app/build.gradle.kts` **and** `wear/build.gradle.kts`: `versionCode = 14`,
+   `versionName = "0.5.8-beta"`.
+4. `../eqify-releases/release-notes/v0.5.8-beta.md`, in the style of `v0.5.7-beta.md`. Title:
+   `EQify 0.5.8 beta: quiet hours and tune by ear.` New:
+   - **Quiet hours.** Settings → Sound: at night, media volume can't go above 50%. Pick when it
+     starts and ends. Off until you turn it on.
+   - **Tune by ear.** Equalizer → ⋮ → Tune by ear. Pick A or B five times, and EQify adjusts the
+     bass, mids and treble to what you liked. Tap Save to keep it.
+5. `PRIVACY.md`: no change (nothing leaves the phone). If it lists what a backup holds, add
+   "quiet hours" to both copies.
+6. Add a "Correction log" table at the end of this file: one row per change from this plan.
 
 ## Finish
 
 Report:
-- Each Step 0 fix (file: what was wrong).
 - The test pass and fail counts, and whether `debug` built.
 - Anything skipped, or anything where the code differed from this plan.
-- Two commit messages (the user commits). Each ends with
-  `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`:
-  1. Only if Step 0 changed code: `Fix the Batch 7–10 build`, listing the fixes.
-  2. `Add Undo and a favourite-presets widget (0.5.7-beta)`, covering B, C, the docs,
-     the version, and that A was dropped and why.
+- One commit message (the user commits, or commits on their go-ahead):
+  `Add quiet hours and tune by ear (0.5.8-beta)`, covering Q, T, docs and version, and ending with
+  `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - The release note in `eqify-releases` is a separate, uncommitted change there.
+
+---
+
+## Correction log (planner review, 2026-12-31)
+
+These override the steps above. Checked against `f88f53a`.
+
+| # | Step | Change | Why |
+|---|---|---|---|
+| 1 | T2 | Declare `_quiz`, `quiz`, `quizTone`, `quizPreset`, `quizStart` and `levelMatchBefore` **above** the `init` block. | `init` starts collectors at once on the main thread. They read `_quiz`, which would still be null if declared below. |
+| 2 | T2 | In `init`, both existing collectors (`activePresetName`, `activeToneGains`) skip while `_quiz.value != null`. | `applyManualAdjustment` sets `baseToneGains` to the same gains, so today's guard lets previews through and the sliders would move and give the answer away. |
+| 3 | T2 | `startQuiz` stores `quizPreset = _activePreset.value`; previews and `finishQuiz` use it, not `_activePreset.value`. | A song change mid-quiz can change the active preset. The quiz tunes the one it started on. |
+| 4 | T2 | New collector in `init`: when `EqState.manualOverrideActive` becomes false while a quiz is open, call `playQuizCandidate()`. | `NowPlayingState.updateSong` clears the manual override on every song change, so the A or B being played would silently turn into the genre's sound. |
+| 5 | T2 | `startQuiz` takes the tone the way `updateBand` does (`baseToneGains` when manual, else `activeToneGains`), cancels `presetSelectionJob`, and sets `lastBandChangeMs = null`. | `_bands` can lag; a pending preset load would overwrite the preview. |
+| 6 | T2 | If `!EqState.isEqEnabled.value`: set `_shareMessage` to "Turn EQify on first, then tune by ear." and return. Otherwise `EqState.setBypassed(false)`. | With the EQ off or on "Original", A and B sound the same. |
+| 7 | T2 | In `finishQuiz`, if the result equals `quizStart`, restore like `cancelQuiz` and say "No changes. Your sound stays as it was." | Five "No difference" answers must not leave unsaved changes. |
+| 8 | T3 | The toggle's labels are "Play A" and "Play B"; no separate content descriptions. | `SegmentedToggle` has no parameter for them, and the visible label says the same. |
+| 9 | Q3 | `combine(...).collectLatest` as planned; put the monitor expression in `updateVolumeMonitor()` fed by fields. `setVolumeMonitor` has one other-than-definition call site that turns it on (~372); an `onDestroy` call that turns it off, if there is one, stays. | Checked. |

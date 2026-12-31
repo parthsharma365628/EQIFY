@@ -56,3 +56,4 @@ pattern), `EqEngine.kt` / `EqProcessingService.kt` / `GenreCoordinator.kt`
 | Date | Corrected by | What changed | Why |
 |---|---|---|---|
 | 2026-11-21 | Claude | Plan written and implemented in the same pass. `assembleDebug` and `testDebugUnitTest` pass (74 tests, 8 new in `CrashScrubberTest`). The DSN reaches `BuildConfig` from the user-level `gradle.properties`. Not verified: events actually arriving in Sentry (needs a device), NDK/ANR capture, and that the toggle stops sending. Sentry SDK pinned at 7.14.0. | Record the actual source state. |
+| 2026-12-31 | Claude | Sentry SDK updated to 7.22.6. | The 7.14.0 native library was not aligned for 16 KB memory pages. |

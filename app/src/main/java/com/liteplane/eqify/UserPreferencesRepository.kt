@@ -102,6 +102,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DEVICE_CHOICES        = stringPreferencesKey("device_headphone_choices")
         val GENRE_OVERRIDES       = stringPreferencesKey("genre_curve_overrides")
         val GENRE_STRENGTH        = floatPreferencesKey("genre_strength")
+        val CORRECTION_STRENGTH   = floatPreferencesKey("correction_strength")
         val DEVICE_PROFILES       = stringPreferencesKey("device_profiles")
         val APP_PRESETS           = stringPreferencesKey("app_presets")
         val UPDATE_AUTO_CHECK     = booleanPreferencesKey("update_auto_check")
@@ -114,6 +115,10 @@ class UserPreferencesRepository(private val context: Context) {
         val LOUDNESS_COMPENSATION = booleanPreferencesKey("loudness_compensation")
         val VOLUME_CAP_ENABLED    = booleanPreferencesKey("volume_cap_enabled")
         val VOLUME_CAP_LEVEL      = floatPreferencesKey("volume_cap_level")
+        val QUIET_HOURS_ENABLED   = booleanPreferencesKey("quiet_hours_enabled")
+        val QUIET_HOURS_START     = floatPreferencesKey("quiet_hours_start")
+        val QUIET_HOURS_END       = floatPreferencesKey("quiet_hours_end")
+        val NIGHT_MODE            = stringPreferencesKey("night_mode")
         val AUTOMATION_ENABLED    = booleanPreferencesKey("automation_enabled")
         val FAVORITE_PRESETS      = stringPreferencesKey("favorite_presets")
         val BALANCE               = floatPreferencesKey("balance")
@@ -125,6 +130,16 @@ class UserPreferencesRepository(private val context: Context) {
         val SAFE_LISTENING_ALERTED = intPreferencesKey("safe_listening_alerted")
         val DEVICE_VOLUME_MEMORY  = booleanPreferencesKey("device_volume_memory")
         val DEVICE_VOLUMES        = stringPreferencesKey("device_volumes")
+        val INDIAN_GENRES         = booleanPreferencesKey("indian_genres")
+        val GENTLE_START          = booleanPreferencesKey("gentle_start")
+        // Belongs to this install, so it is never in a backup.
+        val WHATS_NEW_SEEN        = intPreferencesKey("whats_new_seen")
+        val TONE_TILT             = floatPreferencesKey("tone_tilt")
+        val SLEEP_FADE            = stringPreferencesKey("sleep_fade")
+        // Folder access belongs to this phone, so these are never in a backup.
+        val AUTO_BACKUP_FOLDER    = stringPreferencesKey("auto_backup_folder")
+        val AUTO_BACKUP_LAST      = longPreferencesKey("auto_backup_last")
+        val AUTO_BACKUP_FAILED    = booleanPreferencesKey("auto_backup_failed")
     }
 
     // ── Standard settings ─────────────────────────────────────────────
@@ -162,7 +177,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val selectedHeadphone: Flow<String> = pref { prefs ->
-        prefs[Keys.SELECTED_HEADPHONE] ?: "Sony WH-1000XM5"
+        prefs[Keys.SELECTED_HEADPHONE].orEmpty()
     }
 
     val headphoneCorrectionSelection: Flow<HeadphoneCorrectionSelection> = pref { prefs ->
@@ -170,9 +185,9 @@ class UserPreferencesRepository(private val context: Context) {
             "custom" -> prefs[Keys.CUSTOM_CORRECTION_ID]?.takeIf { it.isNotBlank() }
                 ?.let { HeadphoneCorrectionSelection.Custom(it) } ?: HeadphoneCorrectionSelection.None
             "none" -> HeadphoneCorrectionSelection.None
-            else -> HeadphoneCorrectionSelection.Dataset(
-                prefs[Keys.SELECTED_HEADPHONE] ?: "Sony WH-1000XM5"
-            )
+            // Nobody has chosen yet: no correction, never some default model's.
+            else -> prefs[Keys.SELECTED_HEADPHONE]?.takeIf { it.isNotBlank() }
+                ?.let { HeadphoneCorrectionSelection.Dataset(it) } ?: HeadphoneCorrectionSelection.None
         }
     }
 
@@ -235,6 +250,12 @@ class UserPreferencesRepository(private val context: Context) {
     /** Genre strength, 0–125% as 0..1.25 (FEATURES_NEXT_PLAN.md §2). */
     val genreStrength: Flow<Float> = pref { GenreStrength.normalise(it[Keys.GENRE_STRENGTH]) }
 
+    /** Headphone correction strength, 25–100% as 0.25..1 (FEATURES_BATCH15_PLAN.md B). */
+    val correctionStrength: Flow<Float> = pref { CorrectionStrength.normalise(it[Keys.CORRECTION_STRENGTH]) }
+    suspend fun setCorrectionStrength(value: Float) {
+        context.dataStore.edit { it[Keys.CORRECTION_STRENGTH] = CorrectionStrength.normalise(value) }
+    }
+
     // ── Batch 2 (FEATURES_BATCH2_PLAN.md) ─────────────────────────────
     val volumeAwareBass: Flow<Boolean> = pref { it[Keys.VOLUME_AWARE_BASS] ?: false }
     suspend fun setVolumeAwareBass(enabled: Boolean) { context.dataStore.edit { it[Keys.VOLUME_AWARE_BASS] = enabled } }
@@ -248,6 +269,14 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setVolumeCapEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.VOLUME_CAP_ENABLED] = enabled } }
     val volumeCapLevel: Flow<Float> = pref { VolumeCap.normalise(it[Keys.VOLUME_CAP_LEVEL]) }
     suspend fun setVolumeCapLevel(value: Float) { context.dataStore.edit { it[Keys.VOLUME_CAP_LEVEL] = VolumeCap.normalise(value) } }
+    val quietHoursEnabled: Flow<Boolean> = pref { it[Keys.QUIET_HOURS_ENABLED] ?: false }
+    suspend fun setQuietHoursEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.QUIET_HOURS_ENABLED] = enabled } }
+    val quietHoursStart: Flow<Int> = pref { QuietHours.normaliseHour(it[Keys.QUIET_HOURS_START], QuietHours.DEFAULT_START) }
+    suspend fun setQuietHoursStart(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_START] = hour.toFloat() } }
+    val quietHoursEnd: Flow<Int> = pref { QuietHours.normaliseHour(it[Keys.QUIET_HOURS_END], QuietHours.DEFAULT_END) }
+    suspend fun setQuietHoursEnd(hour: Int) { context.dataStore.edit { it[Keys.QUIET_HOURS_END] = hour.toFloat() } }
+    val nightMode: Flow<NightModeSetting> = pref { NightModeSetting.fromStorage(it[Keys.NIGHT_MODE]) }
+    suspend fun setNightMode(mode: NightModeSetting) { context.dataStore.edit { it[Keys.NIGHT_MODE] = mode.name } }
     /** Other apps may send automation commands only when this is on (off by default). */
     val automationEnabled: Flow<Boolean> = pref { it[Keys.AUTOMATION_ENABLED] ?: false }
     suspend fun setAutomationEnabled(enabled: Boolean) { context.dataStore.edit { it[Keys.AUTOMATION_ENABLED] = enabled } }
@@ -496,7 +525,9 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun migrateLegacyCustomPresets() {
+    /** Renames the user's presets whose name is now a built-in. Returns the (old, new) names that changed. */
+    suspend fun migrateLegacyCustomPresets(): List<Pair<String, String>> {
+        var renamed = emptyList<Pair<String, String>>()
         context.dataStore.edit { prefs ->
             val rawNames = prefs[Keys.CUSTOM_PRESET_NAMES] ?: return@edit
             val originalNames = CustomPresetNameCodec.decode(rawNames)
@@ -505,6 +536,7 @@ class UserPreferencesRepository(private val context: Context) {
                 EqProfileManager.defaultProfiles.keys
             )
             val migratedNames = migrations.map { it.second }
+            renamed = migrations.filter { it.first != it.second }
 
             migrations.forEach { (original, migrated) ->
                 if (original == migrated) return@forEach
@@ -521,7 +553,22 @@ class UserPreferencesRepository(private val context: Context) {
 
             val encoded = CustomPresetNameCodec.encode(migratedNames)
             if (encoded != rawNames) prefs[Keys.CUSTOM_PRESET_NAMES] = encoded
+            // Everything that pointed at the preset follows it, instead of the new built-in.
+            renamed.forEach { (old, new) ->
+                prefs[Keys.FAVORITE_PRESETS]?.let {
+                    prefs[Keys.FAVORITE_PRESETS] = CustomPresetNameCodec.encode(
+                        PresetFavorites.rename(CustomPresetNameCodec.decode(it), old, new))
+                }
+                prefs[Keys.DEVICE_PROFILES]?.let {
+                    prefs[Keys.DEVICE_PROFILES] = DeviceProfiles.encode(
+                        DeviceProfiles.renamePreset(DeviceProfiles.decode(it), old, new))
+                }
+                prefs[Keys.APP_PRESETS]?.let {
+                    prefs[Keys.APP_PRESETS] = AppSound.encode(AppSound.renamePreset(AppSound.decode(it), old, new))
+                }
+            }
         }
+        return renamed
     }
 
     // ── Custom preset names list ──────────────────────────────────────
@@ -634,6 +681,40 @@ class UserPreferencesRepository(private val context: Context) {
 
 
     // ── Backup and restore (FEATURES_BATCH2_PLAN.md §3) ───────────────
+
+    // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
+    val indianGenres: Flow<Boolean> = pref { it[Keys.INDIAN_GENRES] ?: false }
+    suspend fun setIndianGenres(enabled: Boolean) { context.dataStore.edit { it[Keys.INDIAN_GENRES] = enabled } }
+    /** The versionCode whose news the user has seen; null before EQify ever saved one. */
+    val whatsNewSeen: Flow<Int?> = pref { it[Keys.WHATS_NEW_SEEN] }
+    suspend fun setWhatsNewSeen(versionCode: Int) { context.dataStore.edit { it[Keys.WHATS_NEW_SEEN] = versionCode } }
+    val toneTilt: Flow<Float> = pref { ToneTilt.normalise(it[Keys.TONE_TILT]) }
+    suspend fun setToneTilt(value: Float) { context.dataStore.edit { it[Keys.TONE_TILT] = ToneTilt.normalise(value) } }
+    val gentleStart: Flow<Boolean> = pref { it[Keys.GENTLE_START] ?: false }
+    suspend fun setGentleStart(enabled: Boolean) { context.dataStore.edit { it[Keys.GENTLE_START] = enabled } }
+    val sleepFade: Flow<SleepFade> = pref { SleepFade.fromStorage(it[Keys.SLEEP_FADE]) }
+    suspend fun setSleepFade(fade: SleepFade) { context.dataStore.edit { it[Keys.SLEEP_FADE] = fade.name } }
+
+    val autoBackup: Flow<AutoBackupState> = pref {
+        AutoBackupState(it[Keys.AUTO_BACKUP_FOLDER], it[Keys.AUTO_BACKUP_LAST] ?: 0L, it[Keys.AUTO_BACKUP_FAILED] ?: false)
+    }
+
+    suspend fun setAutoBackup(state: AutoBackupState) {
+        context.dataStore.edit { p ->
+            if (state.folder == null) p.remove(Keys.AUTO_BACKUP_FOLDER) else p[Keys.AUTO_BACKUP_FOLDER] = state.folder
+            p[Keys.AUTO_BACKUP_LAST] = state.lastAt
+            p[Keys.AUTO_BACKUP_FAILED] = state.failed
+        }
+    }
+
+    /** [at] is null when it failed. Ignored if the folder changed or was turned off meanwhile. */
+    suspend fun finishAutoBackup(folder: String, at: Long?) {
+        context.dataStore.edit { p ->
+            if (p[Keys.AUTO_BACKUP_FOLDER] != folder) return@edit
+            if (at != null) p[Keys.AUTO_BACKUP_LAST] = at
+            p[Keys.AUTO_BACKUP_FAILED] = at == null
+        }
+    }
 
     /** Everything a backup carries, except imported corrections (a separate file store). */
     suspend fun exportBackupData(): BackupData {

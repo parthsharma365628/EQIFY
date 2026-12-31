@@ -100,6 +100,9 @@ object ChangeLog {
 object DeviceVolumes {
     private const val PREFIX = "v1:"
 
+    /** Silence isn't a level to come back to, and quiet hours' limit isn't the user's own choice. */
+    fun worthRemembering(fraction: Float, quietHours: Boolean) = fraction > 0f && !quietHours
+
     fun encode(map: Map<String, Float>): String = PREFIX + map.entries
         .filter { it.key.isNotBlank() && it.value.isFinite() }
         .joinToString("|") { URLEncoder.encode(it.key, "UTF-8") + "=" + it.value.coerceIn(0f, 1f) }
@@ -190,6 +193,10 @@ object SafeListening {
 
     fun weekly(days: Map<LocalDate, Double>, today: LocalDate): Double = prune(days, today).values.sum()
 
+    /** One entry for each of the last [WINDOW_DAYS] days, oldest first; 0 where nothing was counted. */
+    fun daily(days: Map<LocalDate, Double>, today: LocalDate): List<Pair<LocalDate, Double>> =
+        (WINDOW_DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) }.map { it to (days[it] ?: 0.0) }
+
     fun add(days: Map<LocalDate, Double>, today: LocalDate, dose: Double): Map<LocalDate, Double> =
         prune(days + (today to ((days[today] ?: 0.0) + dose)), today)
 
@@ -217,7 +224,7 @@ object ParametricEqImporter {
     fun looksParametric(text: String): Boolean = LINE.containsMatchIn(text)
 
     fun parse(text: String): List<Filter> {
-        val lines = text.removePrefix("﻿").lineSequence().map { it.trim().replace('−', '-') }
+        val lines = text.removePrefix("\uFEFF").lineSequence().map { it.trim().replace('−', '-') }
             .filter { it.isNotEmpty() }.toList()
         val filters = mutableListOf<Filter>()
         lines.forEachIndexed { i, line ->

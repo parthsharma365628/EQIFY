@@ -86,6 +86,10 @@ object EqState {
     private val _currentHeadphoneCorrection = MutableStateFlow(FloatArray(8))
     val currentHeadphoneCorrection = _currentHeadphoneCorrection.asStateFlow()
 
+    /** The same correction before correction strength; only for sharing it under its own name. */
+    @Volatile var fullHeadphoneCorrection: List<Float> = List(8) { 0f }
+        private set
+
     private val _headphoneCorrectionStatus =
         MutableStateFlow<HeadphoneCorrectionStatus>(HeadphoneCorrectionStatus.Idle)
     val headphoneCorrectionStatus = _headphoneCorrectionStatus.asStateFlow()
@@ -107,15 +111,27 @@ object EqState {
     val appliedBassBoost = _appliedBassBoost.asStateFlow()
     private val _appliedLoudness = MutableStateFlow(LoudnessCompensation.ZERO)
     val appliedLoudness = _appliedLoudness.asStateFlow()
+    private val _toneTilt = MutableStateFlow(0f)
+    val toneTilt = _toneTilt.asStateFlow()
+    /** Loudness compensation plus overall tone: the layer both EQ paths add after bass. */
+    private val _extraLayer = MutableStateFlow(LoudnessCompensation.ZERO)
+    val extraLayer = _extraLayer.asStateFlow()
     private fun recomputeVolumeFeatures() {
         val f = frozenFraction ?: _mediaVolumeFraction.value
         _appliedBassBoost.value = VolumeBass.apply(_bassBoostLevel.value, f, volumeAwareBass)
         _appliedLoudness.value = LoudnessCompensation.curve(f, loudnessCompensation)
+        _extraLayer.value = _appliedLoudness.value.zip(ToneTilt.curve(_toneTilt.value)) { a, b -> a + b }
     }
+    fun setToneTilt(value: Float) { _toneTilt.value = value; recomputeVolumeFeatures() }
     fun setMediaVolumeFraction(fraction: Float) { _mediaVolumeFraction.value = fraction; recomputeVolumeFeatures() }
     fun setVolumeAwareBass(enabled: Boolean)    { volumeAwareBass = enabled; recomputeVolumeFeatures() }
     fun setLoudnessCompensation(enabled: Boolean) { loudnessCompensation = enabled; recomputeVolumeFeatures() }
     // A/B level match (FEATURES_BATCH4_PLAN.md S1): on only while the EQ screen compares.
+    /** Headphones screen, while comparing: the correction is left out, nothing is saved (Batch 21 B). */
+    private val _correctionMuted = MutableStateFlow(false)
+    val correctionMuted = _correctionMuted.asStateFlow()
+    fun setCorrectionMuted(muted: Boolean) { _correctionMuted.value = muted }
+
     private val _levelMatchActive = MutableStateFlow(false)
     val levelMatchActive = _levelMatchActive.asStateFlow()
     fun setLevelMatchActive(active: Boolean) { _levelMatchActive.value = active }
@@ -146,8 +162,10 @@ object EqState {
         if (_activePresetName.value == oldName) _activePresetName.value = newName
     }
 
-    fun updateHeadphoneCorrection(correction: FloatArray) {
-        _currentHeadphoneCorrection.value = correction.copyOf()
+    /** [applied] is [full] scaled by correction strength. */
+    fun updateHeadphoneCorrection(full: FloatArray, applied: FloatArray) {
+        fullHeadphoneCorrection = full.toList()
+        _currentHeadphoneCorrection.value = applied.copyOf()
     }
 
     fun updateHeadphoneCorrectionStatus(status: HeadphoneCorrectionStatus) {
@@ -213,7 +231,8 @@ object EqState {
      */
     fun applyComputedOutput(presetName: String, toneGains: FloatArray, combinedGains: FloatArray) {
         if (_manualOverrideActive.value && !toneGains.contentEquals(_baseToneGains.value)) return
-        _activePresetName.value = presetName
+        // A run that began before a rename still has the old name; the manual name is always current.
+        _activePresetName.value = if (_manualOverrideActive.value) _tonePresetName.value.ifBlank { "Custom" } else presetName
         _activeToneGains.value  = toneGains.copyOf()
         _activeBandGains.value  = combinedGains.copyOf()
     }

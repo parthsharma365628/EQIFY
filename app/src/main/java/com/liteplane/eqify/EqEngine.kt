@@ -1,5 +1,6 @@
 package com.liteplane.eqify
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -50,6 +52,13 @@ object EqEngine {
     // processor as Orbit. Every channel write adds balance + orbit in one place.
     private var balanceLeftDb = 0f
     private var balanceRightDb = 0f
+    // Night mode (FEATURES_BATCH14_PLAN.md A): a compressor stage, configured only while requested.
+    private var nightModeRequested = false
+    private var nightStageInConfig = false
+    private val _nightModeActive = MutableStateFlow(false)
+    val nightModeActive = _nightModeActive.asStateFlow()
+    private val _nightModeUnsupported = MutableStateFlow(false)
+    val nightModeUnsupported = _nightModeUnsupported.asStateFlow()
 
     private val _limiterDiagnosticStatus = MutableStateFlow(initialLimiterStatus())
     val limiterDiagnosticStatus = _limiterDiagnosticStatus.asStateFlow()
@@ -153,6 +162,11 @@ object EqEngine {
             if (!enabled) resetOrbitGains()
             processor.enabled = enabled
             val effectEnabled = processor.enabled
+            if (enabled && !effectEnabled && nightStageInConfig) {
+                dropNightMode(IllegalStateException("DynamicsProcessing refused the enable request"))
+                return
+            }
+            _nightModeActive.value = nightStageInConfig && effectEnabled
             publishLimiterStatus(
                 LimiterDiagnosticStatus(
                     state = if (effectEnabled) {
@@ -172,6 +186,10 @@ object EqEngine {
                 )
             )
         } catch (e: Exception) {
+            if (nightStageInConfig) {
+                dropNightMode(e)
+                return
+            }
             releaseLimiter()
             publishLimiterFailure(currentSessionId, "Could not change enabled state", e)
         }
@@ -179,6 +197,21 @@ object EqEngine {
 
     fun isLimiterProtectionActive(): Boolean =
         _limiterDiagnosticStatus.value.enabled && dynamicsProcessor?.enabled == true
+
+    /** Re-attaches the processor with or without the compressor stage. */
+    fun setNightMode(on: Boolean) {
+        if (on == nightModeRequested) return
+        nightModeRequested = on
+        if (on) _nightModeUnsupported.value = false   // turning it on again is a fresh try
+        if (dynamicsProcessor != null) attachLimiterToSession(currentSessionId)
+    }
+
+    /** Protection must never be lost because of night mode: attach again without the stage. */
+    private fun dropNightMode(error: Exception) {
+        Log.w(TAG, "Night mode stage failed; attaching without it", error)
+        _nightModeUnsupported.value = true
+        attachLimiterToSession(currentSessionId)
+    }
 
     private fun attachLimiterToSession(sessionId: Int) {
         releaseLimiter()
@@ -232,6 +265,7 @@ object EqEngine {
             )
         )
 
+        val night = nightModeRequested && !_nightModeUnsupported.value
         var phase = "creating limiter parameters"
         try {
             val limiter = DynamicsProcessing.Limiter(
@@ -250,14 +284,15 @@ object EqEngine {
                 LIMITER_CHANNEL_COUNT,
                 false,
                 UNUSED_STAGE_BAND_COUNT,
-                false,
-                UNUSED_STAGE_BAND_COUNT,
+                night,
+                if (night) 1 else UNUSED_STAGE_BAND_COUNT,
                 false,
                 UNUSED_STAGE_BAND_COUNT,
                 true
             )
                 .setPreferredFrameDuration(LIMITER_FRAME_DURATION_MS)
                 .setLimiterAllChannelsTo(limiter)
+                .apply { if (night) setMbcAllChannelsTo(nightModeStage()) }
                 .build()
 
             phase = "creating DynamicsProcessing effect"
@@ -275,6 +310,7 @@ object EqEngine {
                 )
             }
             dynamicsProcessor = processor
+            nightStageInConfig = night
             // If another client took control, neutralize old Orbit gains and put the
             // balance back as soon as we can write to this attachment again.
             processor.setControlStatusListener { _, hasControl ->
@@ -300,6 +336,7 @@ object EqEngine {
             if (limiterProtectionRequested && !effectEnabled) {
                 throw IllegalStateException("DynamicsProcessing refused the enable request")
             }
+            _nightModeActive.value = night && effectEnabled
             logLimiterReadback(processor)
             writeBalance()
             publishLimiterStatus(
@@ -325,10 +362,21 @@ object EqEngine {
             )
         } catch (e: Exception) {
             releaseLimiter()
-            publishLimiterFailure(sessionId, "$phase failed", e)
+            // The retry never asks for the stage, so this can't loop.
+            if (night) dropNightMode(e) else publishLimiterFailure(sessionId, "$phase failed", e)
         }
     }
 
+    /** One full-range band. The noise gate and expander are set so they never act. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun nightModeStage() = DynamicsProcessing.Mbc(true, true, 1).apply {
+        setBand(0, DynamicsProcessing.MbcBand(
+            true, 20_000f, NightMode.ATTACK_MS, NightMode.RELEASE_MS, NightMode.RATIO,
+            NightMode.THRESHOLD_DB, NightMode.KNEE_DB, -90f, 1f, 0f, NightMode.MAKEUP_DB
+        ))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.P)
     private fun logLimiterReadback(processor: DynamicsProcessing) {
         try {
             for (channel in 0 until processor.channelCount) {
@@ -399,6 +447,8 @@ object EqEngine {
 
     private fun releaseLimiter() {
         resetOrbitGains()
+        nightStageInConfig = false
+        _nightModeActive.value = false
         val processor = dynamicsProcessor ?: return
         dynamicsProcessor = null
         orbitGainsDirty = false
@@ -419,6 +469,7 @@ object EqEngine {
             dynamicsProcessor != null
     }
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     internal fun writeOrbitGains(epoch: Long, gains: OrbitSweep.Gains): Boolean {
         if (epoch != orbitAttachmentEpoch()) return false
         val processor = dynamicsProcessor ?: return false
@@ -435,6 +486,7 @@ object EqEngine {
         }
     }
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     internal fun resetOrbitGains() {
         if (!orbitGainsDirty) return
         val processor = dynamicsProcessor ?: return
@@ -461,6 +513,7 @@ object EqEngine {
     /** True when balance can be heard: the processor exists and is enabled. */
     fun isBalanceAvailable(): Boolean = dynamicsProcessor != null && _limiterDiagnosticStatus.value.enabled
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     private fun writeBalance() {
         if (orbitGainsDirty) return      // Orbit's next write already includes the balance
         val processor = dynamicsProcessor ?: return

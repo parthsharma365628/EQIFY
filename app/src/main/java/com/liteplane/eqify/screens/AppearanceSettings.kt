@@ -8,6 +8,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -103,7 +105,7 @@ fun AppearanceSettings(
         if (colors.isDark) {
             Row(
                 Modifier.fillMaxWidth().clip(EqifyShapes.medium)
-                    .selectable(selected = settings.pureBlack, role = Role.Switch) { onPureBlack(!settings.pureBlack) }
+                    .toggleable(value = settings.pureBlack, role = Role.Switch, onValueChange = onPureBlack)
                     .heightIn(min = EqSpacing.touchTarget),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -112,7 +114,7 @@ fun AppearanceSettings(
                     Text("True-black background for OLED screens", style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted)
                 }
-                Switch(checked = settings.pureBlack, onCheckedChange = onPureBlack)
+                Switch(checked = settings.pureBlack, onCheckedChange = null)
             }
         }
 
@@ -157,7 +159,9 @@ private fun ThemePreviewCard() {
     var switchOn by remember { mutableStateOf(true) }
     Column(
         Modifier.fillMaxWidth().clip(EqifyShapes.large).background(c.background)
-            .border(1.dp, c.outline, EqifyShapes.large).padding(EqSpacing.l),
+            .border(1.dp, c.outline, EqifyShapes.large).padding(EqSpacing.l)
+            // Sample controls do nothing, so a screen reader hears one description instead.
+            .clearAndSetSemantics { contentDescription = "Preview of the theme" },
         verticalArrangement = Arrangement.spacedBy(EqSpacing.m)
     ) {
         Text("Preview", style = MaterialTheme.typography.titleSmall, color = c.textMuted)

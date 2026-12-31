@@ -35,8 +35,10 @@ data class BackupData(
         add(genreOverrides.size, "genre curve", "genre curves")
         add(deviceProfiles.size, "device", "devices")
         add(importedCorrections.size, "imported correction", "imported corrections")
+        add(favoritePresets.size + favoriteHeadphones.size, "favourite", "favourites")
+        add(appPresets.size, "app preset", "app presets")
         if (settings.isNotEmpty()) parts += "settings"
-        return parts.joinToString(", ").ifEmpty { "nothing" }
+        return parts.joinToString(", ").ifEmpty { if (deviceChoices.isEmpty()) "nothing" else "headphone choices" }
     }
 }
 
@@ -56,17 +58,26 @@ object BackupCodec {
         "headphone_auto_detect" to Type.BOOLEAN,
         "bass_boost_level" to Type.FLOAT,
         "genre_strength" to Type.FLOAT,
+        "correction_strength" to Type.FLOAT,
         "volume_aware_bass" to Type.BOOLEAN,
         "notification_bass_button" to Type.BOOLEAN,
         "loudness_compensation" to Type.BOOLEAN,
         "volume_cap_enabled" to Type.BOOLEAN,
         "volume_cap_level" to Type.FLOAT,
+        "quiet_hours_enabled" to Type.BOOLEAN,
+        "quiet_hours_start" to Type.FLOAT,
+        "quiet_hours_end" to Type.FLOAT,
+        "night_mode" to Type.STRING,
         "balance" to Type.FLOAT,
         "haptics" to Type.BOOLEAN,
         "mini_spectrum" to Type.BOOLEAN,
         "safe_listening_enabled" to Type.BOOLEAN,
         "safe_listening_mode" to Type.STRING,
         "device_volume_memory" to Type.BOOLEAN,
+        "indian_genres" to Type.BOOLEAN,
+        "gentle_start" to Type.BOOLEAN,
+        "sleep_fade" to Type.STRING,
+        "tone_tilt" to Type.FLOAT,
         "update_auto_check" to Type.BOOLEAN,
         "selected_headphone" to Type.STRING,
         "headphone_correction_source" to Type.STRING,
@@ -231,8 +242,12 @@ object BackupCodec {
     fun normaliseSetting(key: String, value: Any): Any? = when (key) {
         "bass_boost_level" -> DeviceProfiles.normaliseBass(value as Float)
         "genre_strength" -> GenreStrength.normalise(value as Float)
+        "correction_strength" -> CorrectionStrength.normalise(value as Float)
         "volume_cap_level" -> VolumeCap.normalise(value as Float)
         "balance" -> StereoBalance.normalise(value as Float)
+        "tone_tilt" -> ToneTilt.normalise(value as Float)
+        "sleep_fade" -> SleepFade.fromStorage(value as String).name
+        "night_mode" -> NightModeSetting.fromStorage(value as String).name
         "safe_listening_mode" -> SafeListening.Mode.entries.firstOrNull { it.name == value }?.name
         "output_protection_mode" -> OutputProtectionMode.fromStorageValue(value as String)?.name
         "headphone_correction_source" -> (value as String).takeIf { it in setOf("dataset", "custom", "none") }
@@ -267,6 +282,18 @@ object BackupCodec {
                 incoming.importedCorrections.filter { inc -> current.importedCorrections.none { it.id == inc.id } }
         )
     }
+
+    /** What a merge really added, for the message afterwards. Settings are never merged. */
+    fun added(before: BackupData, after: BackupData) = BackupData(
+        customPresets = after.customPresets.filter { it !in before.customPresets },
+        genreOverrides = after.genreOverrides - before.genreOverrides.keys,
+        deviceProfiles = after.deviceProfiles - before.deviceProfiles.keys,
+        deviceChoices = after.deviceChoices - before.deviceChoices.keys,
+        appPresets = after.appPresets - before.appPresets.keys,
+        favoriteHeadphones = after.favoriteHeadphones - before.favoriteHeadphones.toSet(),
+        favoritePresets = after.favoritePresets - before.favoritePresets.toSet(),
+        importedCorrections = after.importedCorrections.filter { a -> before.importedCorrections.none { it.id == a.id } }
+    )
 
     private fun gains(el: JsonElement?, what: String): List<Float> {
         val a = el?.takeIf { it.isJsonArray }?.asJsonArray ?: throw BadBackup("The $what in this backup is damaged.")

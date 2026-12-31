@@ -43,7 +43,8 @@ object NowPlayingState {
     // Headphone selection
     // ------------------------------------------------------------------
 
-    private val _selectedHeadphone = MutableStateFlow("Sony WH-1000XM5")
+    /** Blank until a headphone has been chosen or recognised. */
+    private val _selectedHeadphone = MutableStateFlow("")
     val selectedHeadphone = _selectedHeadphone.asStateFlow()
 
     // ------------------------------------------------------------------

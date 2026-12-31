@@ -43,8 +43,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Increase versionCode for every build you hand out.
-        versionCode = 13
-        versionName = "0.5.7-beta"
+        versionCode = 29
+        versionName = "0.14.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -124,7 +124,7 @@ dependencies {
     // Wear OS bridge (FEATURES_BATCH4_PLAN.md W): Data Layer messages and status.
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     // Crash/ANR/native-crash reporting; initialized manually in EqifyApplication.
-    implementation("io.sentry:sentry-android:7.14.0")
+    implementation("io.sentry:sentry-android:7.22.6")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

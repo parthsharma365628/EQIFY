@@ -6,9 +6,11 @@ package com.example.eqify
 import com.liteplane.eqify.*
 
 import android.app.Notification
+import android.content.ComponentName
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -42,6 +44,7 @@ class MediaListenerService : NotificationListenerService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var isFeatureEnabled = false
+    private var isConnected = false
 
     // Track the last posted song to avoid redundant API calls on duplicate notifications
     private var lastTrack  = ""
@@ -64,7 +67,7 @@ class MediaListenerService : NotificationListenerService() {
                     NowPlayingState.clearSong()
                     lastTrack  = ""
                     lastArtist = ""
-                }
+                } else readCurrentPlayer()
             }
         }
     }
@@ -74,13 +77,44 @@ class MediaListenerService : NotificationListenerService() {
         super.onDestroy()
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+        readCurrentPlayer()
+    }
+
+    /** Android can drop the connection (updates, low memory): ask for it back. */
+    override fun onListenerDisconnected() {
+        isConnected = false
+        runCatching { requestRebind(ComponentName(this, MediaListenerService::class.java)) }
+            .onFailure { Log.w(TAG, "Could not ask to reconnect", it) }
+        super.onListenerDisconnected()
+    }
+
+    /** Music that was already playing posts nothing new, so look at what's showing now. */
+    private fun readCurrentPlayer() {
+        if (!isConnected || !isFeatureEnabled) return
+        val players = runCatching { activeNotifications }.getOrNull().orEmpty().filter(::isPlayer)
+        val current = MediaNotificationRules.pick(players, isPlaying = {
+            runCatching { controller(it)?.playbackState?.state == PlaybackState.STATE_PLAYING }.getOrDefault(false)
+        }, postedAt = { it.postTime })
+        if (current != null) onNotificationPosted(current)
+    }
+
+    private fun isPlayer(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        return sbn.packageName in SUPPORTED_PACKAGES && MediaNotificationRules.isPlayer(
+            n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION), n.category,
+            n.extras.getString(Notification.EXTRA_TEMPLATE))
+    }
+
     // ------------------------------------------------------------------
     // Notification events
     // ------------------------------------------------------------------
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isFeatureEnabled) return
-        if (sbn.packageName !in SUPPORTED_PACKAGES) return
+        if (!isPlayer(sbn)) return // alerts and offers from the same app aren't songs
 
         val extras     = sbn.notification.extras
         val trackName  = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: return
@@ -101,16 +135,18 @@ class MediaListenerService : NotificationListenerService() {
         NowPlayingState.updateSong(trackName, artistName, facts)
     }
 
+    private fun controller(sbn: StatusBarNotification): MediaController? = runCatching {
+        val extras = sbn.notification.extras
+        @Suppress("DEPRECATION")
+        val token = if (Build.VERSION.SDK_INT >= 33)
+            extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
+        else extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+        token?.let { MediaController(this, it) }
+    }.getOrNull()
+
     /** Duration and playback speed from the app's media session. Never lets a bad session stop detection. */
     private fun readFacts(sbn: StatusBarNotification): PlaybackFacts {
-        val extras = sbn.notification.extras
-        val controller = runCatching {
-            @Suppress("DEPRECATION")
-            val token = if (Build.VERSION.SDK_INT >= 33)
-                extras.getParcelable(Notification.EXTRA_MEDIA_SESSION, MediaSession.Token::class.java)
-            else extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
-            token?.let { MediaController(this, it) }
-        }.getOrNull()
+        val controller = controller(sbn)
         val duration = runCatching {
             controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
         }.getOrNull()

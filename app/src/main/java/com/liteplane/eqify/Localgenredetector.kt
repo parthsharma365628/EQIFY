@@ -143,9 +143,10 @@ object LocalGenreDetector {
 
     /**
      * The genre of the first rule whose keyword appears as a whole word in
-     * [track] + [artist], or null when nothing matches.
+     * [track] + [artist], or null when nothing matches. [indian] checks Indian artists first.
      */
-    fun match(track: String, artist: String): String? {
+    fun match(track: String, artist: String, indian: Boolean = false): String? {
+        if (indian) IndianGenres.match(track, artist)?.let { return it }
         val combined = "${track.lowercase()} ${artist.lowercase()}"
         return compiled.firstOrNull { (regex, _) -> regex.containsMatchIn(combined) }?.second
     }

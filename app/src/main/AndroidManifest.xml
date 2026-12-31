@@ -18,6 +18,11 @@
          reads EQify's own audio output, not the microphone. Asked only when the analyser opens. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Check EQify looks for an old test build (the old app ID, not a component). -->
+    <queries>
+        <package android:name="com.example.eqify" />
+    </queries>
+
     <application
         android:name=".EqifyApplication"
         android:allowBackup="true"
@@ -151,6 +156,16 @@
             android:exported="true"
             android:icon="@drawable/ic_sym_bedtime"
             android:label="Sleep timer"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".PresetTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_sym_star"
+            android:label="EQ preset"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

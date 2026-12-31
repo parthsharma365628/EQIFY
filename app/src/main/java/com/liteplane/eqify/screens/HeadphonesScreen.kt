@@ -22,6 +22,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,6 +38,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.liteplane.eqify.ui.components.*
 
@@ -49,7 +52,8 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
     val customProfiles = customProfilesRepository.profiles
     val correctionSelection = repository.headphoneCorrectionSelection
         .stateIn(viewModelScope, SharingStarted.Eagerly,
-            HeadphoneCorrectionSelection.Dataset(NowPlayingState.selectedHeadphone.value))
+            NowPlayingState.selectedHeadphone.value.let {
+                if (it.isBlank()) HeadphoneCorrectionSelection.None else HeadphoneCorrectionSelection.Dataset(it) })
     private val _importMessage = MutableStateFlow<String?>(customProfilesRepository.loadError.value)
     val importMessage = _importMessage.asStateFlow()
 
@@ -67,7 +71,10 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _localSelectedHeadphone = MutableStateFlow(NowPlayingState.selectedHeadphone.value)
     val localSelectedHeadphone: StateFlow<String> = _localSelectedHeadphone.asStateFlow()
-    private var pendingDatasetSelection = false
+    private val _pendingSelection = MutableStateFlow(false)
+    /** A model is tapped but Done isn't yet. */
+    val pendingSelection: StateFlow<Boolean> = _pendingSelection.asStateFlow()
+    private var pendingDatasetSelection by _pendingSelection::value
 
     val searchQuery = MutableStateFlow("")
 
@@ -106,7 +113,7 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
             _errorMessage.value = if (_results.value.isEmpty()) {
                 e.message ?: "Headphone database unavailable"
             } else {
-                "Offline favorites"
+                "Offline favourites"
             }
         } finally {
             _isLoading.value = false
@@ -162,6 +169,19 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    /** Saves the hearing check's curve as a custom correction and selects it. */
+    fun saveHearingCorrection(gains: FloatArray) {
+        viewModelScope.launch {
+            try {
+                val profile = withContext(Dispatchers.IO) {
+                    customProfilesRepository.importProfile("My hearing", "Hearing check", gains)
+                }
+                selectCustomProfile(profile.id)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _importMessage.value = "Save failed: ${e.message}" }
+        }
+    }
+
     fun selectCustomProfile(id: String) {
         pendingDatasetSelection = false
         viewModelScope.launch {
@@ -175,6 +195,10 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /** Use the EQ with no headphone correction, and remember that for the connected device. */
+    val correctionStrength = repository.correctionStrength
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CorrectionStrength.DEFAULT)
+    fun setCorrectionStrength(value: Float) { viewModelScope.launch { repository.setCorrectionStrength(value) } }
+
     fun selectNoCorrection() {
         pendingDatasetSelection = false // so "Done" doesn't put a dataset back
         viewModelScope.launch { repository.selectNoCorrection() }
@@ -316,6 +340,7 @@ fun HeadphonesScreen(
     val isLoading by vm.isLoading.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
     val localSelectedHeadphone by vm.localSelectedHeadphone.collectAsState()
+    val pendingSelection by vm.pendingSelection.collectAsState()
     val searchQuery by vm.searchQuery.collectAsState()
     val showCustomDialog by vm.showCustomDialog.collectAsState()
     val correctionStatus by EqState.headphoneCorrectionStatus.collectAsState()
@@ -323,10 +348,22 @@ fun HeadphonesScreen(
     val favorites by vm.favorites.collectAsState()
     val customProfiles by vm.customProfiles.collectAsState()
     val selection by vm.correctionSelection.collectAsState()
+    val correctionStrength by vm.correctionStrength.collectAsState()
+    // Comparing with and without the correction (FEATURES_BATCH21_PLAN.md B). Leaving always ends it.
+    var comparing by remember { mutableStateOf(false) }
+    val muted by EqState.correctionMuted.collectAsState()
+    DisposableEffect(Unit) {
+        onDispose { if (comparing) { EqState.setCorrectionMuted(false); EqState.setLevelMatchActive(false) } }
+    }
+    // Going to another app ends it too, or the music would play on without the correction.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (comparing) { comparing = false; EqState.setCorrectionMuted(false); EqState.setLevelMatchActive(false) }
+    }
     val importMessage by vm.importMessage.collectAsState()
     var renameProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var deleteProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var showPasteSheet by remember { mutableStateOf(false) }
+    var showHearingCheck by remember { mutableStateOf(false) }
     var renameDraft by remember(renameProfile) { mutableStateOf(renameProfile?.displayName ?: "") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importGraphicEq(uri)
@@ -364,6 +401,13 @@ fun HeadphonesScreen(
         PasteGraphicEqSheet(
             onImport = { name, table -> vm.importPastedGraphicEq(name, table); showPasteSheet = false },
             onDismiss = { showPasteSheet = false }
+        )
+    }
+
+    if (showHearingCheck) {
+        HearingCheckSheet(
+            onSave = { vm.saveHearingCorrection(it); showHearingCheck = false },
+            onDismiss = { showHearingCheck = false }
         )
     }
 
@@ -465,8 +509,24 @@ fun HeadphonesScreen(
                 }
                 item(key = "selected") {
                     SelectedHeadphoneCard(
-                        if (selection == HeadphoneCorrectionSelection.None) "No correction" else localSelectedHeadphone,
-                        correctionStatus, correctionGains.toList())
+                        when {
+                            pendingSelection -> localSelectedHeadphone
+                            selection is HeadphoneCorrectionSelection.Dataset -> localSelectedHeadphone
+                            // The chip says "Imported", so the name must be the import's.
+                            selection is HeadphoneCorrectionSelection.Custom ->
+                                customProfiles.firstOrNull { it.id == (selection as HeadphoneCorrectionSelection.Custom).profileId }
+                                    ?.displayName ?: "Imported correction"
+                            else -> "No correction"
+                        },
+                        // "It returns when these headphones reconnect" makes no sense without a correction.
+                        if (selection == HeadphoneCorrectionSelection.None && !pendingSelection) HeadphoneCorrectionStatus.Idle else correctionStatus,
+                        if (muted) CorrectionStrength.apply(EqState.fullHeadphoneCorrection.toFloatArray(), correctionStrength).toList()
+                            else correctionGains.toList(), correctionStrength, vm::setCorrectionStrength,
+                        comparing = comparing, muted = muted, onCompare = { on ->
+                            comparing = on
+                            EqState.setCorrectionMuted(false)
+                            EqState.setLevelMatchActive(on)
+                        })
                 }
                 item(key = "noCorrection") {
                     val noneSelected = selection == HeadphoneCorrectionSelection.None
@@ -484,15 +544,16 @@ fun HeadphonesScreen(
                 item(key = "add") {
                     AddCorrectionButton(
                         onImportFile = { picker.launch(arrayOf("text/plain")) },
-                        onPaste = { showPasteSheet = true }
+                        onPaste = { showPasteSheet = true },
+                        onHearingCheck = { showHearingCheck = true }
                     )
                 }
                 importMessage?.let { message ->
                     item(key = "importMessage") { StatusBanner(message, StatusKind.NEUTRAL, Modifier.animateItem()) }
                 }
-                if (errorMessage == "Offline favorites") {
+                if (errorMessage == "Offline favourites") {
                     item(key = "offline") {
-                        StatusBanner("Can't reach the headphone database. Showing your saved favorites.", StatusKind.WARNING,
+                        StatusBanner("Can't reach the headphone database. Showing your saved favourites.", StatusKind.WARNING,
                             Modifier.animateItem(), actionLabel = "Retry", onAction = { vm.retry() })
                     }
                 }
@@ -517,7 +578,7 @@ fun HeadphonesScreen(
                 }
 
                 item(key = "catalogHeader") {
-                    SectionHeader(if (searchQuery.isBlank()) "Favorites and catalog" else "Results",
+                    SectionHeader(if (searchQuery.isBlank()) "Favourites and catalogue" else "Results",
                         modifier = Modifier.padding(top = EqSpacing.s))
                 }
                 when {
@@ -586,7 +647,11 @@ private fun correctionUi(status: HeadphoneCorrectionStatus, name: String): Corre
 }
 
 @Composable
-private fun SelectedHeadphoneCard(name: String, status: HeadphoneCorrectionStatus, correction: List<Float> = emptyList()) {
+private fun SelectedHeadphoneCard(
+    name: String, status: HeadphoneCorrectionStatus, correction: List<Float> = emptyList(),
+    strength: Float = CorrectionStrength.DEFAULT, onStrength: (Float) -> Unit = {},
+    comparing: Boolean = false, muted: Boolean = false, onCompare: (Boolean) -> Unit = {}
+) {
     val c = EqifyTheme.colors
     val ui = correctionUi(status, name)
     EqCard {
@@ -617,18 +682,57 @@ private fun SelectedHeadphoneCard(name: String, status: HeadphoneCorrectionStatu
                 modifier = Modifier.padding(top = EqSpacing.xs)
             )
             Text(summary, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            Spacer(Modifier.height(EqSpacing.m))
+            if (comparing) {
+                SegmentedToggle(
+                    options = listOf(false, true), selected = muted, onSelect = EqState::setCorrectionMuted,
+                    label = { if (it) "Without" else "With" }, modifier = Modifier.fillMaxWidth()
+                )
+                Text("Both play at the same loudness. Nothing is saved.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                TextAction("Stop comparing", { onCompare(false) })
+            } else {
+                CorrectionStrengthControl(strength, onStrength)
+                TextAction("Compare with and without", { onCompare(true) }, icon = EqIcons.Play)
+            }
         }
     }
 }
 
 @Composable
-private fun AddCorrectionButton(onImportFile: () -> Unit, onPaste: () -> Unit) {
+private fun CorrectionStrengthControl(value: Float, onChange: (Float) -> Unit) {
+    val c = EqifyTheme.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: value
+    val percent = CorrectionStrength.percent(shown)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Correction strength", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text("Lower it if the correction sounds too strong. For all headphones.",
+                style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
+        Text("$percent%", style = MaterialTheme.typography.labelMedium,
+            color = if (percent == 100) c.textMuted else c.accent)
+    }
+    Slider(
+        value = shown,
+        onValueChange = { dragging = CorrectionStrength.normalise(it) },
+        onValueChangeFinished = { dragging?.let(onChange); dragging = null },
+        valueRange = CorrectionStrength.MIN..CorrectionStrength.MAX,
+        steps = Math.round((CorrectionStrength.MAX - CorrectionStrength.MIN) / CorrectionStrength.STEP) - 1,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Correction strength $percent percent" }
+    )
+}
+
+@Composable
+private fun AddCorrectionButton(onImportFile: () -> Unit, onPaste: () -> Unit, onHearingCheck: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TonalButton("Add correction", { open = true }, icon = EqIcons.Add)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = EqifyTheme.colors.surfaceHighest) {
             HpMenuItem("Import GraphicEQ or ParametricEQ file", EqIcons.FileOpen) { open = false; onImportFile() }
             HpMenuItem("Paste 10-band values", EqIcons.Paste) { open = false; onPaste() }
+            HpMenuItem("Hearing check", EqIcons.Headphones) { open = false; onHearingCheck() }
         }
     }
 }
@@ -694,7 +798,7 @@ fun HeadphoneListItem(
             trailing = {
                 IconAction(
                     icon = if (isFavorite) EqIcons.Star else EqIcons.StarOutline,
-                    contentDescription = if (isFavorite) "Remove $name from favorites" else "Add $name to favorites",
+                    contentDescription = if (isFavorite) "Remove $name from favourites" else "Add $name to favourites",
                     onClick = onFavoriteClick,
                     tint = if (isFavorite) c.textPrimary else c.textMuted
                 )

@@ -31,6 +31,21 @@ object SoundLayers {
 
     fun isFlat(gains: List<Float>): Boolean = gains.all { abs(it) < 0.05f }
 
+    /** The curve in a few plain words, for preset lists: "More bass, less mids". */
+    fun plain(gains: List<Float>): String {
+        if (gains.size != BAND_NAMES.size || gains.any { !it.isFinite() }) return ""
+        val parts = listOf("bass" to gains.subList(0, 2), "mids" to gains.subList(2, 6), "treble" to gains.subList(6, 8))
+            .map { (name, bands) -> name to bands.average() }
+            .filter { abs(it.second) >= 1.0 }
+            .sortedByDescending { abs(it.second) }
+            .map { (name, db) -> (if (abs(db) >= 4.0) "much " else "") + (if (db > 0) "more " else "less ") + name }
+        return when {
+            parts.isNotEmpty() -> parts.joinToString(", ").replaceFirstChar { it.uppercase() }
+            gains.all { abs(it) < 0.05f } -> "No change to the sound"
+            else -> "Small changes"
+        }
+    }
+
     /**
      * "Cuts 3–6 kHz by up to 4 dB and boosts 60 Hz by up to 2 dB." Groups
      * neighbouring bands moving the same way; the largest changes come first.

@@ -18,6 +18,9 @@ internal fun SleepTimerSheet(
     state: SleepTimer.State,
     endOfTrackAvailable: Boolean,
     onStart: (Int) -> Unit,
+    onExtend: () -> Unit,
+    fade: SleepFade,
+    onFade: (SleepFade) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -27,13 +30,20 @@ internal fun SleepTimerSheet(
     LaunchedEffect(state) { while (true) { now = SystemClock.elapsedRealtime(); delay(5_000) } }
     EqSheet(
         title = "Sleep timer",
-        subtitle = "Music fades out over 30 seconds, then pauses. Your volume is put back afterwards.",
+        subtitle = "Music fades out, then pauses. Your volume is put back afterwards.",
         onDismiss = onDismiss
     ) {
         SleepTimer.label(state, now)?.let { label ->
             StatusBanner(label, StatusKind.ACTIVE,
                 actionLabel = if (state == SleepTimer.State.PlayerKeptPlaying) "Dismiss" else "Cancel",
                 onAction = onCancel)
+        }
+        if (state is SleepTimer.State.Counting)
+            TonalButton("Add ${SleepTimer.EXTEND_MINUTES} min", onExtend, modifier = Modifier.fillMaxWidth())
+        Column {
+            Text("Fade out over", style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+            SegmentedToggle(options = SleepFade.entries, selected = fade, onSelect = onFade,
+                label = { it.label }, modifier = Modifier.fillMaxWidth())
         }
         Column(Modifier.fillMaxWidth()) {
             SleepTimer.CHOICES.forEach { minutes ->
@@ -105,7 +115,7 @@ internal fun ChangesSheet(entries: List<ChangeLog.Entry>, onDismiss: () -> Unit)
         entries.forEach { e ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EqSpacing.m)) {
                 Text(format.format(java.util.Date(e.atMillis)), style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = c.textMuted, modifier = Modifier.width(64.dp))
+                    color = c.textMuted, maxLines = 1, modifier = Modifier.widthIn(min = 64.dp))
                 Text(e.text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
             }
         }

@@ -193,6 +193,7 @@ class GenreHistoryRepository(context: Context) {
     suspend fun prune(now: Long = System.currentTimeMillis()) = dao.prune(now - 16 * GenreHistoryMath.DAY_MS)
     suspend fun clearAll() = dao.clearAll()
 
+    // Only a reminder to recompute. Its value can be up to a minute old, which would hide a new song.
     private fun clock(): Flow<Long> = flow {
         while (true) {
             emit(System.currentTimeMillis())
@@ -201,18 +202,18 @@ class GenreHistoryRepository(context: Context) {
     }
 
     fun recent(): Flow<List<RecentGenreTrack>> =
-        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, now ->
-            GenreHistoryMath.recent(rows, corrections, now)
+        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, _ ->
+            GenreHistoryMath.recent(rows, corrections, System.currentTimeMillis())
         }
 
     /** "Your week in sound" (FEATURES_NEXT_PLAN.md §5). */
     fun weekStats(): Flow<WeekStats> =
-        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, now ->
-            ListeningStats.compute(rows, corrections, now)
+        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, _ ->
+            ListeningStats.compute(rows, corrections, System.currentTimeMillis())
         }
 
     fun mix(): Flow<GenreMix> =
-        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, now ->
-            GenreHistoryMath.mix(rows, corrections, now)
+        combine(dao.observations(0, Long.MAX_VALUE), dao.corrections(), clock()) { rows, corrections, _ ->
+            GenreHistoryMath.mix(rows, corrections, System.currentTimeMillis())
         }
 }

@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
@@ -53,6 +55,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         latest?.takeIf { it.tag != dismissed }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** What changed since the version the user last saw; empty when there is nothing to tell. */
+    val whatsNew = repository.whatsNewSeen.map { WhatsNew.since(WhatsNew.seen(it, BuildConfig.VERSION_CODE, wasUpdated)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val wasUpdated by lazy {
+        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime } }
+            .getOrDefault(false)
+    }
+    fun dismissWhatsNew() { viewModelScope.launch { repository.setWhatsNewSeen(BuildConfig.VERSION_CODE) } }
+
+    init {
+        // A new install starts from this version, so the first update can say what changed.
+        viewModelScope.launch { if (repository.whatsNewSeen.first() == null && !wasUpdated) dismissWhatsNew() }
+    }
+
     fun dismissUpdate(tag: String) {
         viewModelScope.launch { repository.dismissUpdate(tag) }
     }
@@ -70,6 +86,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val deviceSound = DeviceSoundCoordinator.state
+
+    /** Favourites that still exist, for the row on Home (FEATURES_BATCH19_PLAN.md B). */
+    val favoritePresets = kotlinx.coroutines.flow.combine(repository.favoritePresets, repository.customPresetNames) { favs, custom ->
+        PresetFavorites.present(favs, custom + EqProfileManager.defaultProfiles.keys)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The same command as the presets widget. */
+    fun usePreset(name: String) = sendToService {
+        action = EqProcessingService.ACTION_SET_PRESET
+        putExtra(EqProcessingService.EXTRA_NAME, name)
+    }
 
     // ── Test sounds and sleep timer (FEATURES_BATCH3_PLAN.md §C, §D) ──
     val playingTone = EqTestTonePlayer.current
@@ -98,6 +125,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         action = EqProcessingService.ACTION_SLEEP_START
         putExtra(EqProcessingService.EXTRA_MINUTES, minutes)
     }
+
+    fun extendSleepTimer() = sendToService { action = EqProcessingService.ACTION_SLEEP_EXTEND }
+    val sleepFade = repository.sleepFade
+    fun setSleepFade(fade: SleepFade) { viewModelScope.launch { repository.setSleepFade(fade) } }
 
     fun cancelSleepTimer() = sendToService { action = EqProcessingService.ACTION_SLEEP_CANCEL }
 }

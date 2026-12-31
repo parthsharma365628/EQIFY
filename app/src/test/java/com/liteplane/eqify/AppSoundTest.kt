@@ -48,6 +48,10 @@ class AppSoundTest {
         assertTrue("com.spotify.music" in packages)
     }
 
+    @Test fun notificationAccessSentenceNamesEveryApp() {
+        AppSound.APPS.forEach { (_, label) -> assertTrue(label, label in NotificationAccessInfo.WHAT_EQIFY_DOES) }
+    }
+
     @Test fun backupRoundTripKeepsAppPresets() {
         val data = BackupData(appPresets = mapOf(yt to "Dialogue"))
         val text = BackupCodec.build(data, "0.5.5-beta", 0L)

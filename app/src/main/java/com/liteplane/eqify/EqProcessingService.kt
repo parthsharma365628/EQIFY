@@ -51,6 +51,7 @@ class EqProcessingService : Service() {
         const val ACTION_SET_PRESET = "com.liteplane.eqify.ACTION_SET_PRESET"
         const val ACTION_SET_AUTO_GENRE = "com.liteplane.eqify.ACTION_SET_AUTO_GENRE"
         const val ACTION_SLEEP_START = "com.liteplane.eqify.ACTION_SLEEP_START"
+        const val ACTION_SLEEP_EXTEND = "com.liteplane.eqify.ACTION_SLEEP_EXTEND"
         const val ACTION_SLEEP_CANCEL = "com.liteplane.eqify.ACTION_SLEEP_CANCEL"
         // Safe-listening alert actions (FEATURES_BATCH4_PLAN.md L).
         const val ACTION_LOWER_VOLUME = "com.liteplane.eqify.ACTION_LOWER_VOLUME"
@@ -83,8 +84,21 @@ class EqProcessingService : Service() {
     private var volumeCapEnabled = false
     private var volumeCapLevel = VolumeCap.DEFAULT
     private var capToastShown = false
+    // Quiet hours (Batch 12 Q): the user's own limit, before quiet hours tighten it.
+    private var userCapEnabled = false
+    private var userCapLevel = VolumeCap.DEFAULT
+    private var quietOn = false
+    private var quietNow = false
+    // Night mode (Batch 14 A): the setting, and what was last sent to EqEngine.
+    private var nightModeSetting = NightModeSetting.OFF
+    private var nightModeOn = false
+    // What else needs the volume monitor.
+    private var monitorBass = false
+    private var monitorLoudness = false
+    private var monitorSafe = false
     // Sleep timer (FEATURES_BATCH3_PLAN.md §C).
     private var sleepJob: Job? = null
+    private var sleepFadeMs = SleepFade.SHORT.ms
     /** Volume before the fade started; non-null only while a fade runs. */
     private var fadeOriginalVolume: Int? = null
     private val gainRamp = EqGainRampController(
@@ -166,6 +180,8 @@ class EqProcessingService : Service() {
             }
             ACTION_SLEEP_START -> startSleepTimer(intent.getIntExtra(EXTRA_MINUTES, 0))
             ACTION_SLEEP_CANCEL -> cancelSleepTimer()
+            ACTION_SLEEP_EXTEND -> SleepTimer.extended(SleepTimer.state.value, SystemClock.elapsedRealtime())
+                ?.let { startCountdown(it) }
             ACTION_LOWER_VOLUME -> {
                 dismissSafeListeningAlert()
                 if (fadeOriginalVolume == null) {
@@ -282,15 +298,21 @@ class EqProcessingService : Service() {
         val wasClamp = clampedJustNow
         clampedJustNow = false
         if (!deviceVolumeMemory || wasClamp || fadeOriginalVolume != null) return
+        if (!DeviceVolumes.worthRemembering(fraction, quietNow)) return
         if (SystemClock.elapsedRealtime() < restoringUntil) return
         val key = HeadphoneDetector.output.value?.key ?: return
         val repository = (application as EqifyApplication).repository
         serviceScope.launch { repository.setDeviceVolume(key, fraction) }
     }
 
-    private suspend fun restoreDeviceVolume(key: String, label: String) {
-        if (!deviceVolumeMemory || fadeOriginalVolume != null) return
-        val saved = (application as EqifyApplication).repository.deviceVolumes.first()[key] ?: return
+    /** This device's remembered volume, held down by Gentle start (FEATURES_BATCH18_PLAN.md B). */
+    private suspend fun setConnectVolume(out: HeadphoneDetector.Output, justConnected: Boolean) {
+        if (fadeOriginalVolume != null) return
+        val key = out.key
+        val repository = (application as EqifyApplication).repository
+        val saved = if (deviceVolumeMemory) repository.deviceVolumes.first()[key] else null
+        val gentleOn = justConnected && out.kind != AudioOutputKind.SPEAKER && repository.gentleStart.first()
+        if (saved == null && !gentleOn) return
         // Android may set its own per-device volume first; let it settle.
         restoringUntil = SystemClock.elapsedRealtime() + 2_500
         delay(1_000)
@@ -298,10 +320,15 @@ class EqProcessingService : Service() {
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
         runCatching {
             val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val index = VolumeCap.limit(DeviceVolumes.toIndex(saved, max), max, volumeCapEnabled, volumeCapLevel)
-            if (index != audio.getStreamVolume(AudioManager.STREAM_MUSIC)) {
+            val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            // A car or speaker marked "Not headphones" is left alone.
+            val gentle = gentleOn && !HeadphoneDetector.correctionSuppressed.value
+            val index = VolumeCap.limit(
+                GentleStart.target(current, saved?.let { DeviceVolumes.toIndex(it, max) }, max, gentle),
+                max, volumeCapEnabled, volumeCapLevel)
+            if (index != current) {
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
-                ChangeLog.add("Volume set to ${Math.round(index * 100f / max)}% for $label")
+                ChangeLog.add("Volume set to ${Math.round(index * 100f / max)}% for ${out.displayName}")
             }
         }
         refreshMediaVolume()
@@ -355,6 +382,26 @@ class EqProcessingService : Service() {
         }
     }
 
+    private fun updateVolumeMonitor() {
+        setVolumeMonitor(monitorBass || monitorLoudness || userCapEnabled || quietOn || monitorSafe || deviceVolumeMemory)
+    }
+
+    /** volumeCapEnabled/volumeCapLevel are what every clamp reads; quiet hours tighten them. */
+    private fun applyEffectiveCap() {
+        val (on, level) = QuietHours.effectiveCap(userCapEnabled, userCapLevel, quietNow)
+        volumeCapEnabled = on
+        volumeCapLevel = level
+    }
+
+    private fun updateNightMode() {
+        val on = nightModeSetting.isActive(quietNow)
+        if (on != nightModeOn) {
+            nightModeOn = on
+            ChangeLog.add(if (on) "Night mode on" else "Night mode off")
+        }
+        EqEngine.setNightMode(on)
+    }
+
     private fun observeBatch2Settings() {
         val repository = (application as EqifyApplication).repository
         serviceScope.launch {
@@ -365,16 +412,47 @@ class EqProcessingService : Service() {
             ) { first, second -> first to second }.collect { (first, second) ->
                 val (bass, loud, capOn, cap) = first
                 val (safe, devVol) = second
-                volumeCapEnabled = capOn as Boolean
-                volumeCapLevel = cap as Float
+                userCapEnabled = capOn as Boolean
+                userCapLevel = cap as Float
                 deviceVolumeMemory = devVol
+                monitorBass = bass as Boolean
+                monitorLoudness = loud as Boolean
+                monitorSafe = safe
                 setSafeListening(safe)
-                setVolumeMonitor(bass as Boolean || loud as Boolean || capOn || safe || devVol)
+                updateVolumeMonitor()
+                applyEffectiveCap()
                 refreshMediaVolume()
                 EqState.setVolumeAwareBass(bass)
-                EqState.setLoudnessCompensation(loud as Boolean)
+                EqState.setLoudnessCompensation(loud)
             }
         }
+        serviceScope.launch {
+            combine(repository.quietHoursEnabled, repository.quietHoursStart, repository.quietHoursEnd) { on, s, e -> Triple(on, s, e) }
+                .collectLatest { (on, start, end) ->
+                    quietOn = on
+                    updateVolumeMonitor()
+                    while (true) {
+                        val quiet = on && QuietHours.isQuiet(java.time.LocalTime.now().hour, start, end)
+                        if (quiet != quietNow) {
+                            quietNow = quiet
+                            applyEffectiveCap()
+                            clampedJustNow = true // still the night's volume, not one the user picked
+                            refreshMediaVolume()
+                            updateNightMode()
+                        }
+                        if (!on) break
+                        delay(60_000) // once a minute also follows clock and time-zone changes
+                    }
+                }
+        }
+        serviceScope.launch {
+            repository.nightMode.distinctUntilChanged().collect {
+                nightModeSetting = it
+                updateNightMode()
+            }
+        }
+        serviceScope.launch { repository.toneTilt.collect { EqState.setToneTilt(it) } }
+        serviceScope.launch { repository.sleepFade.collect { sleepFadeMs = it.ms } }
         serviceScope.launch {
             SleepTimer.state.collect {
                 updateNotification(lastNotificationText)
@@ -394,8 +472,10 @@ class EqProcessingService : Service() {
                 if (key != previousKey) {
                     if (out != null) ChangeLog.add("Now playing on ${out.displayName}")
                     else if (previousKey != null) ChangeLog.add("Output disconnected")
+                    // Not when EQify itself just started: the music may already be playing.
+                    val justConnected = previousKey != null
                     previousKey = key
-                    if (out != null) restoreDeviceVolume(out.key, out.displayName)
+                    if (out != null) setConnectVolume(out, justConnected)
                 }
             }
         }
@@ -446,21 +526,30 @@ class EqProcessingService : Service() {
         if (!SleepTimer.isValidRequest(minutes)) return
         cancelSleepTimer()
         if (minutes == 0) return
+        if (minutes != SleepTimer.END_OF_TRACK) {
+            startCountdown(SystemClock.elapsedRealtime() + minutes * 60_000L)
+            return
+        }
         sleepJob = serviceScope.launch {
-            if (minutes == SleepTimer.END_OF_TRACK) {
-                SleepTimer.publish(SleepTimer.State.UntilTrackEnds)
-                val current = NowPlayingState.observation.value
-                NowPlayingState.observation.first { it != null && it != current }
-                fadeAndPause(SleepTimer.SHORT_FADE_MS)
-            } else {
-                val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
-                while (true) {
-                    SleepTimer.publish(SleepTimer.State.Counting(endsAt, minutes))
-                    val untilFade = endsAt - SleepTimer.FADE_MS - SystemClock.elapsedRealtime()
-                    if (untilFade <= 0) break
-                    delay(minOf(untilFade, 60_000L))
-                }
-                fadeAndPause(SleepTimer.FADE_MS)
+            SleepTimer.publish(SleepTimer.State.UntilTrackEnds)
+            val current = NowPlayingState.observation.value
+            NowPlayingState.observation.first { it != null && it != current }
+            fadeAndPause(SleepTimer.SHORT_FADE_MS)
+        }
+    }
+
+    /** Counts down to [endsAt]; also replaces a running countdown ("Add 10 min"). */
+    private fun startCountdown(endsAt: Long) {
+        sleepJob?.cancel()
+        sleepJob = serviceScope.launch {
+            while (true) {
+                val fade = sleepFadeMs // read each minute, so a change applies to a running timer
+                val now = SystemClock.elapsedRealtime()
+                val left = SleepTimer.minutesLeft(endsAt, now)
+                SleepTimer.publish(SleepTimer.State.Counting(endsAt, left, left))
+                val untilFade = endsAt - fade - now
+                if (untilFade <= 0) { fadeAndPause(SleepTimer.fadeLength(fade, endsAt - now)); return@launch }
+                delay(minOf(untilFade, 60_000L))
             }
         }
     }
@@ -516,7 +605,14 @@ class EqProcessingService : Service() {
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
             .build()
         runCatching { audio.requestAudioFocus(focus) }
-        delay(1_500)
+        // Android can take a couple of seconds to tell the player, and the player to stop.
+        // Hold the focus until the music has stopped, or it's clear that it won't.
+        delay(SleepTimer.PAUSE_CHECK_MS)
+        var waited = SleepTimer.PAUSE_CHECK_MS
+        while (audio.isMusicActive && waited < SleepTimer.PAUSE_WAIT_MS) {
+            delay(500)
+            waited += 500
+        }
         runCatching { audio.abandonAudioFocusRequest(focus) }
         if (audio.isMusicActive) {
             // Restoring now would blast the music, so leave it at 0 and say why.
@@ -555,17 +651,18 @@ class EqProcessingService : Service() {
                     repository.forceMono,
                     // Bass and strength are the connected device's effective values (FEATURES_NEXT_PLAN.md §4).
                     // Applied bass: eased at high volume when volume-aware bass is on (FEATURES_BATCH2_PLAN.md §1).
-                    // Loudness compensation is the next layer, before protection (FEATURES_BATCH3_PLAN.md §2).
+                    // Loudness compensation (with overall tone, Batch 19 A) is the next layer, before protection (FEATURES_BATCH3_PLAN.md §2).
                     combine(EqState.appliedBassBoost,
                         DeviceSoundCoordinator.state.map { it.effective.genreStrength }.distinctUntilChanged(),
-                        EqState.appliedLoudness,
+                        EqState.extraLayer,
                         EqState.levelMatchActive
                     ) { b, s, loud, match -> Triple(b, s, loud) to match },
                     repository.smoothEqTransitions,
-                    HeadphoneDetector.correctionSuppressed
-                ) { l, m, bsm, smooth, noHp ->
+                    combine(HeadphoneDetector.correctionSuppressed, repository.correctionStrength,
+                        EqState.correctionMuted) { off, s, muted -> Triple(off, s, muted) }
+                ) { l, m, bsm, smooth, hp ->
                     val bs = bsm.first
-                    AudioSettingsState(l, m, bs.first, smooth, noHp, bs.second, bs.third, bsm.second)
+                    AudioSettingsState(l, m, bs.first, smooth, hp.first, bs.second, bs.third, bsm.second, hp.second, hp.third)
                 },
                 combine(
                     // Precedence below the manual path: device preset, app preset, then genre.
@@ -598,6 +695,8 @@ class EqProcessingService : Service() {
                     bassBoost     = t2.bassBoost,
                     smoothTransitions = t2.smoothTransitions,
                     correctionSuppressed = t2.correctionSuppressed,
+                    correctionStrength = t2.correctionStrength,
+                    correctionMuted = t2.correctionMuted,
                     genreStrength = t2.genreStrength,
                     loudness      = t2.loudness,
                     levelMatch    = t2.levelMatch,
@@ -658,7 +757,7 @@ class EqProcessingService : Service() {
                 // Fetch headphone correction (cached after first fetch — no repeated calls).
                 // Not on headphones (phone speaker / "Not headphones" device): none at all; the
                 // saved selection is kept, so reconnecting restores it (FEATURE_HEADPHONE_DETECTION.md).
-                val hpCorrection = if (pipe.correctionSuppressed) {
+                val fullCorrection = if (pipe.correctionSuppressed) {
                     EqState.updateHeadphoneCorrectionStatus(HeadphoneCorrectionStatus.NotOnHeadphones(
                         HeadphoneDetector.output.value?.displayName ?: "Phone speaker"))
                     FloatArray(8)
@@ -681,7 +780,9 @@ class EqProcessingService : Service() {
                         FloatArray(8)
                     }
                 }
-                EqState.updateHeadphoneCorrection(hpCorrection)
+                // Every later step, the manual path included, uses the scaled values.
+                val hpCorrection = if (pipe.correctionMuted) FloatArray(8) else CorrectionStrength.apply(fullCorrection, pipe.correctionStrength)
+                EqState.updateHeadphoneCorrection(fullCorrection, hpCorrection)
 
                 // A song corrected to one of the user's presets uses that preset's
                 // curve; a deleted/unknown preset falls back to Flat.
@@ -760,7 +861,8 @@ class EqProcessingService : Service() {
                 }
                 lastAutoSnapshot = nextSnapshot
 
-                val hpShort = pipe.headphone.split(" ").takeLast(2).joinToString(" ")
+                val hpShort = if (pipe.correctionSelection == HeadphoneCorrectionSelection.None) ""
+                    else pipe.headphone.split(" ").takeLast(2).joinToString(" ")
                 updateNotification(listOf(displayName, bassTag, hpShort).filter { it.isNotBlank() }.joinToString(", "))
                 if (!pipe.manualOverride && displayName != lastLoggedTone) {
                     lastLoggedTone = displayName
@@ -799,7 +901,7 @@ class EqProcessingService : Service() {
                         EqState.currentHeadphoneCorrection.value,
                         EqState.appliedBassBoost.value
                     ),
-                    EqState.appliedLoudness.value
+                    EqState.extraLayer.value
                 )
                 if (EqState.levelMatchActive.value) finalGains = LevelMatch.apply(finalGains, LevelMatch.offset(finalGains))
                 val protectionMode = EqState.outputProtectionMode
@@ -831,6 +933,8 @@ class EqProcessingService : Service() {
         /** User versions of built-in curves (FEATURE_CUSTOM_GENRE_CURVES.md). */
         val genreOverrides: Map<String, List<Float>> = emptyMap(),
         val correctionSuppressed: Boolean = false,
+        val correctionStrength: Float = CorrectionStrength.DEFAULT,
+        val correctionMuted: Boolean = false,
         val genreStrength: Float = GenreStrength.DEFAULT,
         /** A preset that replaces genre: the device's, else the playing app's (FEATURES_BATCH9_PLAN.md). */
         val fixedPreset: String? = null,
@@ -865,7 +969,9 @@ class EqProcessingService : Service() {
         val correctionSuppressed: Boolean,
         val genreStrength: Float,
         val loudness: List<Float>,
-        val levelMatch: Boolean
+        val levelMatch: Boolean,
+        val correctionStrength: Float,
+        val correctionMuted: Boolean
     )
 
     private data class AutoSnapshot(
@@ -886,11 +992,12 @@ class EqProcessingService : Service() {
         val fixedPreset: String?,
         val loudness: List<Float>,
         val levelMatch: Boolean,
+        val correctionMuted: Boolean,
         val outputGains: FloatArray
     ) {
         fun requiresSnap(pipe: EqPipe): Boolean =
             enabled != pipe.enabled || bypassed != pipe.bypassed ||
-                bassBoost != pipe.bassBoost || loudness != pipe.loudness || levelMatch != pipe.levelMatch || mono != pipe.mono ||
+                bassBoost != pipe.bassBoost || loudness != pipe.loudness || levelMatch != pipe.levelMatch || correctionMuted != pipe.correctionMuted || mono != pipe.mono ||
                 outputProtectionMode != pipe.outputProtectionMode ||
                 smoothTransitions != pipe.smoothTransitions ||
                 autoGenre != pipe.autoGenre || fixedPreset != pipe.fixedPreset ||
@@ -908,7 +1015,7 @@ class EqProcessingService : Service() {
                 pipe.baseToneGains.copyOf(), pipe.toneName, pipe.autoGenre,
                 pipe.manualOverride, pipe.enabled, pipe.bypassed, pipe.bassBoost,
                 pipe.mono, pipe.outputProtectionMode, pipe.smoothTransitions,
-                pipe.genreStrength, pipe.fixedPreset, pipe.loudness, pipe.levelMatch, output.copyOf()
+                pipe.genreStrength, pipe.fixedPreset, pipe.loudness, pipe.levelMatch, pipe.correctionMuted, output.copyOf()
             )
         }
     }

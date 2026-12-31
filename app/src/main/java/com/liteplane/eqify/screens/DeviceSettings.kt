@@ -171,7 +171,7 @@ fun DeviceSheet(row: DeviceRow, presets: List<String>, vm: DevicesViewModel, onD
             when (row.kind) {
                 AudioOutputKind.SPEAKER -> Hint("The phone speaker never gets a headphone correction.")
                 else -> {
-                    Hint("To choose a model, connect this device and pick it from the list on the Headphones tab. EQify remembers it.")
+                    Hint("To choose a model, connect this device and pick it from the list on the Headphones screen. EQify remembers it.")
                     if (row.kind != AudioOutputKind.WIRED) {
                         SwitchRow(
                             title = "Not headphones",
@@ -188,12 +188,19 @@ fun DeviceSheet(row: DeviceRow, presets: List<String>, vm: DevicesViewModel, onD
         val sound = p.sound
         DeviceSection("Sound", soundValue(sound), customised = sound != null,
             onReset = if (sound != null) ({ vm.setSound(row, null) }) else null) {
-            Choice("Same as default", "Uses your normal settings", sound == null) { vm.setSound(row, null) }
+            // Opens the preset list; the tick stays on what is really saved until a preset is picked.
+            var pickPreset by remember(row.key, sound) { mutableStateOf(false) }
+            Choice("Same as default", "Uses your normal settings", sound == null) {
+                pickPreset = false
+                vm.setSound(row, null)
+            }
             Choice("Follow genre automatically", "Genre EQ on this device, even if it's off elsewhere",
-                sound == DeviceSound.FollowGenre) { vm.setSound(row, DeviceSound.FollowGenre) }
-            var pickPreset by remember(row.key) { mutableStateOf(sound is DeviceSound.Preset) }
+                sound == DeviceSound.FollowGenre) {
+                pickPreset = false
+                vm.setSound(row, DeviceSound.FollowGenre)
+            }
             Choice("Always use a preset", (sound as? DeviceSound.Preset)?.let { "Using ${it.name}" }
-                ?: "Pick one below", sound is DeviceSound.Preset || pickPreset) { pickPreset = true }
+                ?: if (pickPreset) "Pick one below" else "Uses one preset for every song", sound is DeviceSound.Preset) { pickPreset = true }
             if (sound is DeviceSound.Preset || pickPreset) {
                 PresetChips(presets, selected = (sound as? DeviceSound.Preset)?.name,
                     onPick = { vm.setSound(row, DeviceSound.Preset(it)) },

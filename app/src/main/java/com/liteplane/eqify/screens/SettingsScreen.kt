@@ -1,5 +1,12 @@
 package com.liteplane.eqify
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -7,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -17,9 +25,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
@@ -30,6 +40,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.liteplane.eqify.ui.components.*
 import com.liteplane.eqify.ui.theme.*
+import kotlinx.coroutines.launch
 
 /*
  * Settings (UI_REDESIGN.md §6 "Settings"). UI only: every value and action
@@ -65,9 +76,15 @@ fun SettingsScreen(
     val loudnessCompensation by vm.loudnessCompensation.collectAsState(initial = false)
     val volumeCapEnabled by vm.volumeCapEnabled.collectAsState(initial = false)
     val volumeCapLevel by vm.volumeCapLevel.collectAsState(initial = VolumeCap.DEFAULT)
+    val quietEnabled by vm.quietHoursEnabled.collectAsState(initial = false)
+    val quietStart by vm.quietHoursStart.collectAsState(initial = QuietHours.DEFAULT_START)
+    val quietEnd by vm.quietHoursEnd.collectAsState(initial = QuietHours.DEFAULT_END)
+    val nightMode by vm.nightMode.collectAsState(initial = NightModeSetting.OFF)
+    val nightModeUnsupported by vm.nightModeUnsupported.collectAsState()
     val automationEnabled by vm.automationEnabled.collectAsState(initial = false)
     var showAutomationHelp by remember { mutableStateOf(false) }
     var showAppSound by remember { mutableStateOf(false) }
+    var showHealthCheck by remember { mutableStateOf(false) }
     val appPresets by vm.appPresets.collectAsState(initial = emptyMap())
     val customPresetNames by vm.customPresetNames.collectAsState(initial = emptyList())
     val balance by vm.balance.collectAsState(initial = 0f)
@@ -78,6 +95,25 @@ fun SettingsScreen(
     val safeListeningMode by vm.safeListeningMode.collectAsState(initial = SafeListening.Mode.ADULT)
     val listeningDose by vm.listeningDose.collectAsState(initial = emptyMap())
     var showSafeListeningInfo by remember { mutableStateOf(false) }
+    val indianGenres by vm.indianGenres.collectAsState(initial = false)
+    val toneTilt by vm.toneTilt.collectAsState(initial = 0f)
+    val gentleStart by vm.gentleStart.collectAsState(initial = false)
+    val soundPreset by EqState.activePresetName.collectAsState()
+    val soundBass by EqState.bassBoostLevel.collectAsState()
+    val soundCorrection by EqState.currentHeadphoneCorrection.collectAsState()
+    var showWhatsNew by remember { mutableStateOf(false) }
+    if (showWhatsNew) WhatsNewSheet(WhatsNew.since(0), onDismiss = { showWhatsNew = false })
+    var showActiveSound by remember { mutableStateOf(false) }
+    val soundFacts = ActiveSound.Facts(
+        eqOn = isEqEnabled, preset = soundPreset, bassDb = soundBass, toneTilt = toneTilt,
+        correctionActive = !SoundLayers.isFlat(soundCorrection.toList()),
+        loudnessCompensation = loudnessCompensation, nightMode = nightMode,
+        balancedRunning = limiterStatus.enabled, balance = balance, forceMono = forceMono,
+        volumeLimit = volumeCapLevel.takeIf { volumeCapEnabled }, quietHours = quietEnabled
+    )
+    val activeSound = ActiveSound.items(soundFacts)
+    val extrasBefore by vm.extrasBefore.collectAsState()
+    var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
     val headphoneAutoDetect   by vm.headphoneAutoDetect.collectAsState(initial = true)
     val savedLastFmApiKey     by vm.lastFmApiKey.collectAsState(initial = "")
@@ -103,6 +139,12 @@ fun SettingsScreen(
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) vm.openBackup(uri) }
+    val autoBackup by vm.autoBackup.collectAsState(initial = AutoBackupState())
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> if (uri != null) vm.turnOnAutoBackup(uri) }
+    // Phones without a file app can't pick a folder; nothing to do then.
+    val pickBackupFolder = { runCatching { autoBackupFolderLauncher.launch(null) }; Unit }
 
     // ── Runtime / permission state ────────────────────────────────────
     var isPermissionGranted by remember { mutableStateOf(isNotificationServiceEnabled(context)) }
@@ -216,53 +258,90 @@ fun SettingsScreen(
     }
     if (showAutomationHelp) AutomationHelpSheet(onDismiss = { showAutomationHelp = false })
     if (showAppSound) AppSoundSheet(appPresets, customPresetNames, onSet = vm::setAppPreset, onDismiss = { showAppSound = false })
+    if (showHealthCheck) HealthCheckSheet(
+        eqOn = isEqEnabled,
+        mode = outputProtectionMode,
+        limiter = limiterStatus.state,
+        limiterText = outputProtectionStatus(outputProtectionMode, limiterStatus),
+        notificationAccess = isPermissionGranted,
+        onTurnOn = { vm.setEqEnabled(true) },
+        onDismiss = { showHealthCheck = false }
+    )
     if (showSafeListeningInfo) SafeListeningInfoSheet(onReset = { vm.resetListeningDose(); showSafeListeningInfo = false },
         onDismiss = { showSafeListeningInfo = false })
+    if (showListeningDays) ListeningDaysSheet(SafeListening.daily(listeningDose, java.time.LocalDate.now()),
+        onDismiss = { showListeningDays = false })
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
     if (showLicencesSheet) LicencesSheet(onDismiss = { showLicencesSheet = false })
+
+    if (showActiveSound) ActiveSoundSheet(activeSound, eqOn = isEqEnabled, onOff = { vm.forgetExtrasUndo(); vm.turnOff(it) },
+        onAllOff = { vm.turnExtrasOff(soundFacts) }, onUndo = (vm::undoExtrasOff).takeIf { extrasBefore != null },
+        onDismiss = { showActiveSound = false; vm.forgetExtrasUndo() })
+
+    // ── Search (FEATURES_BATCH20_PLAN.md A) ───────────────────────────
+    var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    val searching = searchQuery != null
+    val searchIndex = remember { SettingsIndex() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = searching) { searchQuery = null }
 
     // ── UI ────────────────────────────────────────────────────────────
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge, color = c.textPrimary) },
-                navigationIcon = { IconAction(EqIcons.Back, "Back", onNavigateBack, tint = c.textPrimary) },
+                title = {
+                    val q = searchQuery
+                    if (q == null) Text("Settings", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+                    else SettingsSearchField(q, { searchQuery = it })
+                },
+                navigationIcon = {
+                    if (searching) IconAction(EqIcons.Back, "Close search", { searchQuery = null }, tint = c.textPrimary)
+                    else IconAction(EqIcons.Back, "Back", onNavigateBack, tint = c.textPrimary)
+                },
+                actions = {
+                    if (!searching) IconAction(EqIcons.Search, "Search settings", { searchQuery = "" }, tint = c.textPrimary)
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = c.background)
             )
         },
         containerColor = c.background
     ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+        // Results of backup and clear actions. Above the list, so they show wherever it is scrolled to.
+        val gutter = Modifier.padding(horizontal = EqSpacing.screen).semantics { liveRegion = LiveRegionMode.Polite }
+        cacheMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCacheMessage) }
+        historyMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissHistoryMessage) }
+        customProfilesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCustomProfilesMessage) }
+        genreCurvesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissGenreCurvesMessage) }
+        backupMessage?.let {
+            StatusBanner(it, StatusKind.NEUTRAL, gutter,
+                actionLabel = if (undoSnapshot != null) "Undo" else null,
+                onAction = if (undoSnapshot != null) vm::undoRestore else null,
+                onDismiss = vm::dismissBackupMessage)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        CompositionLocalProvider(LocalSettingsIndex provides searchIndex) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
+                // Hidden behind the results: a screen reader shouldn't read it.
+                .then(if (searching) Modifier.clearAndSetSemantics { } else Modifier)
+                .verticalScroll(scroll)
+                .onGloballyPositioned { searchIndex.column = it }
                 .padding(bottom = EqSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(EqSpacing.xs)
         ) {
             // DESIGN_REVIEW.md item 6: no cards. Full-width rows with hairlines,
             // grouped by a sentence-case title; banners sit in the screen gutter.
-            val gutter = Modifier.padding(horizontal = EqSpacing.screen)
-            // Results of clear actions (previously separate pop-ups)
-            cacheMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCacheMessage) }
-            historyMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissHistoryMessage) }
-            customProfilesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissCustomProfilesMessage) }
-            genreCurvesMessage?.let { StatusBanner(it, StatusKind.NEUTRAL, gutter, onDismiss = vm::dismissGenreCurvesMessage) }
-            backupMessage?.let {
-                StatusBanner(it, StatusKind.NEUTRAL, gutter,
-                    actionLabel = if (undoSnapshot != null) "Undo" else null,
-                    onAction = if (undoSnapshot != null) vm::undoRestore else null,
-                    onDismiss = vm::dismissBackupMessage)
-            }
-
             Group("Appearance") {
-                AppearanceSettings(
+                Box(Modifier.findable("Theme and colours", "Mode, accent colour, pure black")) { AppearanceSettings(
                     settings = themeSettings,
                     onMode = vm::setThemeMode,
                     onAccent = vm::setThemeAccent,
                     onDynamic = vm::setDynamicColor,
                     onPureBlack = vm::setPureBlack
-                )
+                ) }
                 RowDivider()
                 SwitchRow(
                     title = "Mini spectrum on Home",
@@ -274,6 +353,14 @@ fun SettingsScreen(
             }
 
             Group("Sound") {
+                SettingRow(
+                    title = "What's changing your sound",
+                    subtitle = if (isEqEnabled) ActiveSound.summary(activeSound) else "EQify is paused",
+                    icon = EqIcons.Info,
+                    onClick = { showActiveSound = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
+                RowDivider()
                 SwitchRow(
                     title = "Auto EQ",
                     subtitle = if (isEqEnabled) "Applying genre profiles automatically"
@@ -333,6 +420,64 @@ fun SettingsScreen(
                     )
                 }
                 RowDivider()
+                SwitchRow(
+                    title = "Quiet hours",
+                    subtitle = if (quietEnabled) "From ${QuietHours.label(quietStart)} to ${QuietHours.label(quietEnd)}, media volume can't go above 50%"
+                        else "Limit volume at night, on a schedule",
+                    checked = quietEnabled,
+                    onCheckedChange = vm::setQuietHoursEnabled,
+                    icon = EqIcons.Bedtime
+                )
+                if (quietEnabled) {
+                    Text("Starts", style = MaterialTheme.typography.labelMedium, color = EqifyTheme.colors.textMuted,
+                        modifier = Modifier.padding(start = 56.dp))
+                    SegmentedToggle(
+                        options = QuietHours.START_CHOICES,
+                        selected = quietStart,
+                        onSelect = vm::setQuietHoursStart,
+                        label = { QuietHours.label(it) },
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                    )
+                    Text("Ends", style = MaterialTheme.typography.labelMedium, color = EqifyTheme.colors.textMuted,
+                        modifier = Modifier.padding(start = 56.dp))
+                    SegmentedToggle(
+                        options = QuietHours.END_CHOICES,
+                        selected = quietEnd,
+                        onSelect = vm::setQuietHoursEnd,
+                        label = { QuietHours.label(it) },
+                        modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                    )
+                }
+                RowDivider()
+                SettingRow(
+                    title = "Night mode",
+                    subtitle = when {
+                        nightModeUnsupported -> "Not supported on this phone."
+                        outputProtectionMode != OutputProtectionMode.BALANCED ||
+                            limiterStatus.state == LimiterDiagnosticState.FAILED ||
+                            limiterStatus.state == LimiterDiagnosticState.UNSUPPORTED ->
+                            "Needs Balanced output protection."
+                        nightMode == NightModeSetting.QUIET_HOURS && !quietEnabled -> "Turn on Quiet hours to use this."
+                        else -> "Softens loud parts and lifts quiet ones, for listening at low volume"
+                    },
+                    icon = EqIcons.Bedtime
+                )
+                SegmentedToggle(
+                    options = NightModeSetting.entries,
+                    selected = nightMode,
+                    onSelect = vm::setNightMode,
+                    label = {
+                        when (it) {
+                            NightModeSetting.OFF -> "Off"
+                            NightModeSetting.QUIET_HOURS -> "Quiet hours"
+                            NightModeSetting.ON -> "On"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
+                )
+                RowDivider()
+                ToneTiltRow(toneTilt, vm::setToneTilt)
+                RowDivider()
                 // Stereo balance (FEATURES_BATCH4_PLAN.md S2): needs the Balanced processor.
                 BalanceRow(balance = balance, available = limiterStatus.enabled,
                     onChange = vm::setBalance, onOpenSystem = {
@@ -342,7 +487,7 @@ fun SettingsScreen(
                 SettingRow(
                     title = "Sound per app",
                     subtitle = if (appPresets.isEmpty()) "Same as default for every app"
-                        else "${appPresets.size} app${if (appPresets.size == 1) "" else "s"} with their own preset",
+                        else "${appPresets.size} app${if (appPresets.size == 1) "" else "s"} with ${if (appPresets.size == 1) "its" else "their"} own preset",
                     icon = EqIcons.Equalizer,
                     onClick = { showAppSound = true },
                     trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
@@ -354,6 +499,14 @@ fun SettingsScreen(
                     checked = deviceVolumeMemory,
                     onCheckedChange = vm::setDeviceVolumeMemory,
                     icon = EqIcons.Bluetooth
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "Gentle start",
+                    subtitle = "When headphones connect, volume above 50% is lowered to 50%",
+                    checked = gentleStart,
+                    onCheckedChange = vm::setGentleStart,
+                    icon = EqIcons.Headphones
                 )
                 RowDivider()
                 SwitchRow(
@@ -416,6 +569,14 @@ fun SettingsScreen(
                     icon = EqIcons.Bluetooth
                 )
                 RowDivider()
+                SwitchRow(
+                    title = "Indian music genres",
+                    subtitle = "Automatic EQ also uses Bollywood, Punjabi, South Indian and Indian Classical",
+                    checked = indianGenres,
+                    onCheckedChange = vm::setIndianGenres,
+                    icon = EqIcons.Music
+                )
+                RowDivider()
                 ValueRow(
                     title = "Last.fm API key",
                     value = if (savedLastFmApiKey.isBlank()) "Not set" else "Set",
@@ -445,6 +606,16 @@ fun SettingsScreen(
                     )
                 }
                 RowDivider()
+                if (safeListeningEnabled) {
+                    SettingRow(
+                        title = "Listening by day",
+                        subtitle = "How the last 7 days add up",
+                        icon = EqIcons.GraphicEq,
+                        onClick = { showListeningDays = true },
+                        trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                    )
+                    RowDivider()
+                }
                 SettingRow(
                     title = "How this works",
                     subtitle = "What's estimated, and the WHO guidance it follows",
@@ -488,6 +659,23 @@ fun SettingsScreen(
                     enabled = !backupBusy,
                     onClick = { openBackupLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
                 )
+                RowDivider()
+                SwitchRow(
+                    title = "Automatic backup",
+                    subtitle = when {
+                        autoBackup.folder == null -> "Save a backup every week to a folder you choose"
+                        autoBackup.failed -> "The last backup didn't work. Choose the folder again"
+                        autoBackup.lastAt > 0L -> "Last saved " + java.text.DateFormat
+                            .getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(autoBackup.lastAt)) +
+                            ". Runs weekly when you open EQify, and keeps the newest ${AutoBackupRules.KEEP}"
+                        else -> "Saving the first backup"
+                    },
+                    checked = autoBackup.folder != null,
+                    onCheckedChange = { if (it) pickBackupFolder() else vm.turnOffAutoBackup() },
+                    icon = EqIcons.Save
+                )
+                if (autoBackup.folder != null) TextAction("Change folder", pickBackupFolder,
+                    modifier = Modifier.padding(start = 48.dp))
             }
 
             Group("Data & privacy") {
@@ -539,6 +727,14 @@ fun SettingsScreen(
 
             Group("Feedback") {
                 SettingRow(
+                    title = "Check EQify",
+                    subtitle = "See what's working and what to fix",
+                    icon = EqIcons.CheckCircle,
+                    onClick = { showHealthCheck = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
+                RowDivider()
+                SettingRow(
                     title = "Send feedback",
                     subtitle = "Opens your email app — bug reports and ideas welcome",
                     icon = EqIcons.Share,
@@ -547,7 +743,9 @@ fun SettingsScreen(
                             if (BuildConfig.FEEDBACK_EMAIL.isNotBlank())
                                 putExtra(Intent.EXTRA_EMAIL, arrayOf(BuildConfig.FEEDBACK_EMAIL))
                             putExtra(Intent.EXTRA_SUBJECT, "EQify ${BuildConfig.VERSION_NAME} feedback")
-                            putExtra(Intent.EXTRA_TEXT, feedbackTemplate())
+                            putExtra(Intent.EXTRA_TEXT, feedbackTemplate(healthFacts(context, isEqEnabled,
+                                outputProtectionMode, limiterStatus.state,
+                                outputProtectionStatus(outputProtectionMode, limiterStatus), isPermissionGranted)))
                         }
                         runCatching { context.startActivity(Intent.createChooser(mail, "Send feedback")) }
                     }
@@ -571,6 +769,14 @@ fun SettingsScreen(
             Group("About") {
                 SettingRow(title = "Version", icon = EqIcons.Info,
                     trailing = { Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelLarge, color = c.textMuted) })
+                RowDivider()
+                SettingRow(
+                    title = "What's new",
+                    subtitle = "The latest additions, and where to find them",
+                    icon = EqIcons.Info,
+                    onClick = { showWhatsNew = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
                 RowDivider()
                 val available = (updateStatus as? UpdateChecker.Status.Available)?.release ?: latestRelease
                 SettingRow(
@@ -650,6 +856,18 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+        searchQuery?.let { q ->
+            SettingsSearchResults(q, searchIndex, onPick = { entry ->
+                searchQuery = null
+                // A little above the row, so its group title or neighbour gives context.
+                searchIndex.top(entry.title)?.let { y ->
+                    scope.launch { scroll.animateScrollTo((y.toInt() - scroll.viewportSize / 4).coerceAtLeast(0)) }
+                }
+            })
+        }
+        }
+        }
     }
 }
 
@@ -660,7 +878,7 @@ private fun BalanceRow(balance: Float, available: Boolean, onChange: (Float) -> 
     val c = EqifyTheme.colors
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging ?: balance
-    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
+    Column(Modifier.findable("Stereo balance", null).fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Stereo balance", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(StereoBalance.label(shown), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
@@ -697,6 +915,89 @@ private fun SafeListeningInfoSheet(onReset: () -> Unit, onDismiss: () -> Unit) {
         Text("Your listening allowance stays on this phone and isn't included in backups.",
             style = MaterialTheme.typography.bodySmall, color = c.textFaint)
         TextAction("Reset this week's count", onReset, destructive = true)
+    }
+}
+
+/** Everything on top of the preset, each with its own off switch (FEATURES_BATCH20_PLAN.md B). */
+@Composable
+private fun ActiveSoundSheet(items: List<ActiveSound.Item>, eqOn: Boolean, onOff: (ActiveSound.Off) -> Unit,
+                             onAllOff: () -> Unit, onUndo: (() -> Unit)?, onDismiss: () -> Unit) {
+    EqSheet(
+        title = "What's changing your sound",
+        subtitle = if (eqOn) "Everything that is on right now." else "EQify is paused, so your music plays without EQ.",
+        onDismiss = onDismiss,
+        actions = {
+            if (onUndo != null) TextAction("Undo", onUndo)
+            // Volume limits stay on: they protect hearing.
+            else if (ActiveSound.extras(items).size > 1) TextAction("Turn sound extras off", onAllOff)
+            PrimaryButton("Done", onDismiss)
+        }
+    ) {
+        items.forEach { item ->
+            SettingRow(title = item.title, subtitle = item.detail, trailing = item.off?.let { off ->
+                { TextAction("Turn off", { onOff(off) },
+                    modifier = Modifier.semantics { contentDescription = "Turn off ${item.title}" }) }
+            })
+        }
+        if (items.isEmpty()) Text("Nothing else is on.", style = MaterialTheme.typography.bodyMedium, color = EqifyTheme.colors.textMuted)
+    }
+}
+
+/** Overall tone (FEATURES_BATCH19_PLAN.md A). */
+@Composable
+private fun ToneTiltRow(value: Float, onChange: (Float) -> Unit) {
+    val c = EqifyTheme.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: value
+    Column(Modifier.findable("Overall tone", "Warmer or brighter for every preset and genre").fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Overall tone", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
+            Text(ToneTilt.label(shown), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+        }
+        Text("Warmer or brighter for every preset and genre", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        Slider(
+            value = shown, valueRange = -ToneTilt.MAX..ToneTilt.MAX, steps = (2 * ToneTilt.MAX).toInt() - 1,
+            onValueChange = { dragging = ToneTilt.normalise(it) },
+            onValueChangeFinished = { dragging?.let(onChange); dragging = null },
+            modifier = Modifier.semantics { contentDescription = "Overall tone"; stateDescription = ToneTilt.label(shown) }
+        )
+        if (value != 0f) TextAction("Back to neutral", { onChange(0f) })
+    }
+}
+
+/** The rolling allowance split into days (FEATURES_BATCH17_PLAN.md B). */
+@Composable
+private fun ListeningDaysSheet(days: List<Pair<java.time.LocalDate, Double>>, onDismiss: () -> Unit) {
+    val c = EqifyTheme.colors
+    val locale = java.util.Locale.getDefault()
+    val evenShare = 1.0 / SafeListening.WINDOW_DAYS
+    val top = maxOf(days.maxOf { it.second }, evenShare)
+    EqSheet(
+        title = "Listening by day",
+        subtitle = "About ${SafeListening.percent(days.sumOf { it.second })}% of the weekly allowance used (estimated).",
+        onDismiss = onDismiss
+    ) {
+        days.asReversed().forEachIndexed { i, (date, dose) ->
+            val name = if (i == 0) "Today" else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale)
+            Row(
+                Modifier.fillMaxWidth().clearAndSetSemantics {
+                    contentDescription = "$name: about ${SafeListening.percent(dose)}%"
+                },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(0.22f))
+                Box(Modifier.weight(0.6f).height(16.dp).clip(EqifyShapes.small).background(c.surfaceHighest)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth((dose / top).toFloat().coerceIn(0f, 1f))
+                        .background(if (dose > evenShare) c.warning else c.accent))
+                }
+                Text("${SafeListening.percent(dose)}%", style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = c.textMuted, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    modifier = Modifier.weight(0.18f))
+            }
+        }
+        Text("An even week is about ${SafeListening.percent(evenShare)}% a day. Days above that have a different colour. " +
+            "One loud day is fine if the week stays under 100%.",
+            style = MaterialTheme.typography.bodySmall, color = c.textMuted)
     }
 }
 
@@ -773,7 +1074,9 @@ private fun RestoreBackupSheet(
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     // SectionHeader adds 4 dp of its own; 12 more lines the title up with row text at 16 dp.
     SectionHeader(title, modifier = Modifier.padding(start = EqSpacing.m, top = EqSpacing.l))
-    Column(Modifier.fillMaxWidth(), content = content)
+    CompositionLocalProvider(LocalSettingsGroup provides title) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
     HorizontalDivider(color = EqifyTheme.colors.outline)
 }
 
@@ -1008,16 +1311,14 @@ private fun LicencesSheet(onDismiss: () -> Unit) {
 // ── Helpers ───────────────────────────────────────────────────────────
 
 /** Pre-filled so bug reports say which build and phone they came from. */
-private fun feedbackTemplate(): String = buildString {
+private fun feedbackTemplate(facts: HealthCheck.Facts): String = buildString {
     appendLine("What happened, or what would you like?")
     appendLine()
     appendLine()
     appendLine("Music app and headphones used:")
     appendLine()
     appendLine("---")
-    appendLine("EQify ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-    appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-    append("Phone: ${Build.MANUFACTURER} ${Build.MODEL}")
+    append(HealthCheck.report(facts, versionLines()))
 }
 
 private fun isNotificationServiceEnabled(context: Context): Boolean {

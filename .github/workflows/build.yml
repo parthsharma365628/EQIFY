@@ -1,0 +1,34 @@
+# Runs the unit tests and builds debug APKs for every pull request.
+# Uses no secrets: release signing stays on the developer's own machine.
+name: Build
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test and build
+        run: sh ./gradlew testDebugUnitTest assembleDebug --console=plain
+      - name: Checksums
+        run: sha256sum app/build/outputs/apk/debug/*.apk wear/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debug-apks
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            wear/build/outputs/apk/debug/*.apk
+          retention-days: 7

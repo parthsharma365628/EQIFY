@@ -1,6 +1,7 @@
 package com.liteplane.eqify
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,6 +118,8 @@ class SleepTimerTest {
 
     @Test fun labelsAndRequests() {
         assertNull(SleepTimer.label(SleepTimer.State.Off, 0L))
+        // Each minute must be a new value, or the notification, widget and watch stop counting.
+        assertNotEquals(SleepTimer.State.Counting(1L, 30, 30), SleepTimer.State.Counting(1L, 30, 29))
         assertEquals("Sleep in 30 min", SleepTimer.label(SleepTimer.State.Counting(30 * 60_000L, 30), 0L))
         assertTrue(SleepTimer.isValidRequest(0) && SleepTimer.isValidRequest(SleepTimer.END_OF_TRACK) &&
             SleepTimer.isValidRequest(45))

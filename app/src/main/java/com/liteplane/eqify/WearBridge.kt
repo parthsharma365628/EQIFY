@@ -49,11 +49,15 @@ object WearBridge {
                 dataMap.putString("bass", bass)
                 dataMap.putString("sleep", sleep)
                 dataMap.putBoolean("on", on)
+                dataMap.putBoolean("running", running)
                 dataMap.putBoolean("sleeping", SleepTimer.state.value != SleepTimer.State.Off)
                 dataMap.putLong("at", System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()
             Wearable.getDataClient(context.applicationContext).putDataItem(request)
-                .addOnFailureListener { Log.d("WearBridge", "No watch reachable: ${it.message}") }
+                .addOnFailureListener {
+                    lastPublished = null      // not stored: let the next change try again
+                    Log.d("WearBridge", "No watch reachable: ${it.message}")
+                }
         }.onFailure { Log.d("WearBridge", "Wearable API unavailable: ${it.message}") }
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -87,6 +88,10 @@ fun HomeScreen(
     val effective = deviceSound.effective
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    val whatsNew by viewModel.whatsNew.collectAsState()
+    var showWhatsNew by remember { mutableStateOf(false) }
+    if (showWhatsNew) WhatsNewSheet(whatsNew, onDismiss = { showWhatsNew = false; viewModel.dismissWhatsNew() })
+
     correctionTarget?.let { (title, artist) ->
         GenreCorrectionSheet(title, artist, viewModel.correctionGenres, customPresets,
             onSelect = { genre -> viewModel.correctGenre(title, artist, genre); correctionTarget = null },
@@ -100,6 +105,9 @@ fun HomeScreen(
             state = sleepState,
             endOfTrackAvailable = mediaListenerEnabled,
             onStart = { viewModel.startSleepTimer(it); showSleep = false },
+            onExtend = viewModel::extendSleepTimer,
+            fade = viewModel.sleepFade.collectAsState(initial = SleepFade.SHORT).value,
+            onFade = viewModel::setSleepFade,
             onCancel = viewModel::cancelSleepTimer,
             onDismiss = { showSleep = false }
         )
@@ -142,6 +150,11 @@ fun HomeScreen(
         correctionMessage?.let {
             StatusBanner(it, StatusKind.ERROR, gutter, onDismiss = viewModel::dismissCorrectionMessage)
         }
+        if (whatsNew.isNotEmpty() && updateBanner == null) {
+            StatusBanner("EQify was updated.", StatusKind.ACTIVE, gutter,
+                actionLabel = "What's new", onAction = { showWhatsNew = true },
+                onDismiss = viewModel::dismissWhatsNew)
+        }
         updateBanner?.let { release ->
             StatusBanner(
                 "EQify ${release.version} is available.", StatusKind.ACTIVE, gutter,
@@ -173,7 +186,9 @@ fun HomeScreen(
             activePreset = activePreset,
             serviceRunning = serviceRunning,
             onToggleEq = { viewModel.setEqEnabled(it) },
-            headphoneName = selectedHeadphone,
+            // An imported correction isn't for the last model that was picked.
+            headphoneName = (correctionStatus as? HeadphoneCorrectionStatus.Imported)?.displayName
+                ?: selectedHeadphone.ifBlank { NO_HEADPHONES },
             correctionStatus = correctionStatus,
             onHeadphoneClick = onNavigateToHeadphones,
             bassLevel = bassLevel,
@@ -187,7 +202,9 @@ fun HomeScreen(
             genreStrength = effective.genreStrength,
             onGenreStrengthChange = viewModel::setGenreStrength,
             strengthScope = deviceSound.label.takeIf { effective.strengthFromDevice },
-            bassScope = deviceSound.label.takeIf { effective.bassFromDevice }
+            bassScope = deviceSound.label.takeIf { effective.bassFromDevice },
+            favorites = viewModel.favoritePresets.collectAsState().value,
+            onUsePreset = viewModel::usePreset
         )
 
         GenreMixRow(genreMix, onClick = { showMix = true })
@@ -307,7 +324,7 @@ private fun NowPlayingCard(
                 }
                 Column {
                     Text("Waiting for music", style = MaterialTheme.typography.titleMedium, color = c.textPrimary)
-                    Text("Play something in Spotify, YouTube Music, YouTube or Apple Music.",
+                    Text("Play something in Spotify, YouTube Music, JioSaavn or another supported app.",
                         style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 }
             }
@@ -356,7 +373,7 @@ private fun GenreStatus(state: GenreUiState) {
                 }
             }
             if (state.source != "Manual correction") {
-                Text("Found via ${state.source}" + if (state.isFallback) ", as a fallback" else "",
+                Text((if (state.source.startsWith("Learned")) state.source else "Found via ${state.source}") + if (state.isFallback) ", as a fallback" else "",
                     style = MaterialTheme.typography.bodySmall, color = EqifyTheme.colors.textMuted)
             }
         }
@@ -414,6 +431,17 @@ private fun LiveCurve(gains: List<Float>, active: Boolean, modifier: Modifier = 
 
 // ── Sound: EQ master, headphone correction, bass ──────────────────────
 
+/** Also opened from Settings, About. */
+@Composable
+internal fun WhatsNewSheet(items: List<WhatsNew.Item>, onDismiss: () -> Unit) {
+    EqSheet(title = "What's new", subtitle = "The latest additions, and where to find them.", onDismiss = onDismiss,
+        actions = { PrimaryButton("Done", onDismiss) }) {
+        items.forEach { SettingRow(title = it.title, subtitle = it.detail) }
+    }
+}
+
+private const val NO_HEADPHONES = "No headphones chosen"
+
 @Composable
 private fun SoundCard(
     eqEnabled: Boolean,
@@ -433,7 +461,9 @@ private fun SoundCard(
     onGenreStrengthChange: (Float) -> Unit = {},
     /** Set when the value belongs to the connected device (FEATURES_NEXT_PLAN.md §4). */
     strengthScope: String? = null,
-    bassScope: String? = null
+    bassScope: String? = null,
+    favorites: List<String> = emptyList(),
+    onUsePreset: (String) -> Unit = {}
 ) {
     val c = EqifyTheme.colors
     Column(Modifier.fillMaxWidth()) {
@@ -449,12 +479,29 @@ private fun SoundCard(
             onCheckedChange = onToggleEq,
             icon = EqIcons.Equalizer
         )
+        // Only for people who star presets, so Home stays simple for everyone else.
+        if (favorites.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 56.dp, end = EqSpacing.l, bottom = EqSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(EqSpacing.s)
+            ) {
+                favorites.forEach { name ->
+                    val inUse = eqEnabled && name == activePreset
+                    PillChip(name, selected = inUse, onClick = { onUsePreset(name) },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (inUse) "$name, in use" else "Use the $name preset"
+                        })
+                }
+            }
+        }
         HorizontalDivider(color = c.outline, modifier = Modifier.padding(start = 56.dp))
 
         val status = headphoneStatus(correctionStatus, headphoneName)
         SettingRow(
             title = headphoneName,
-            subtitle = status?.detail ?: "Headphone correction",
+            subtitle = status?.detail ?: if (headphoneName == NO_HEADPHONES) "Tap to pick a model and get its correction"
+                else "Headphone correction",
             icon = EqIcons.Headphones,
             onClick = onHeadphoneClick,
             modifier = Modifier.semantics { contentDescription = "Headphones: $headphoneName. Change headphones" },
@@ -552,7 +599,7 @@ private fun headphoneStatus(status: HeadphoneCorrectionStatus, headphoneName: St
         if (status.headphoneName == headphoneName) HeadphoneStatusUi("Saved", StatusKind.SUCCESS, "Using saved gain values") else null
     is HeadphoneCorrectionStatus.Failed ->
         if (status.headphoneName == headphoneName) HeadphoneStatusUi("Failed", StatusKind.ERROR, status.message) else null
-    is HeadphoneCorrectionStatus.Imported -> HeadphoneStatusUi("Imported", StatusKind.ACTIVE, "Using imported correction: ${status.displayName}")
+    is HeadphoneCorrectionStatus.Imported -> HeadphoneStatusUi("Imported", StatusKind.ACTIVE, "Using your imported correction")
     is HeadphoneCorrectionStatus.ImportFailed -> HeadphoneStatusUi("Failed", StatusKind.ERROR, status.message)
     is HeadphoneCorrectionStatus.NotOnHeadphones ->
         HeadphoneStatusUi("Off", StatusKind.NEUTRAL, "${status.outputName}: no headphone correction")

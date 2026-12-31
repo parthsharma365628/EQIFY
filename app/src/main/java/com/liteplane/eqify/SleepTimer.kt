@@ -8,17 +8,33 @@ import kotlinx.coroutines.flow.asStateFlow
  * what the UI, notification and widget show. Not persisted: a reboot or process
  * death ends it.
  */
+/** How slowly the music fades (FEATURES_BATCH18_PLAN.md C). */
+enum class SleepFade(val ms: Long, val label: String) {
+    SHORT(30_000L, "30 sec"), MEDIUM(2 * 60_000L, "2 min"), LONG(5 * 60_000L, "5 min");
+    companion object { fun fromStorage(value: String?) = entries.firstOrNull { it.name == value } ?: SHORT }
+}
+
 object SleepTimer {
-    const val FADE_MS = 30_000L
+    const val EXTEND_MINUTES = 10
+    private const val MAX_MINUTES = 240
     /** Quick fade when stopping at the end of a track. */
     const val SHORT_FADE_MS = 3_000L
+    /** A timer shorter than the fade fades for the time that is left, so it still ends on time. */
+    fun fadeLength(chosenMs: Long, leftMs: Long): Long = leftMs.coerceIn(SHORT_FADE_MS, maxOf(chosenMs, SHORT_FADE_MS))
+
+    /** After asking the player to pause: the first look, and when to give up. */
+    const val PAUSE_CHECK_MS = 1_500L
+    const val PAUSE_WAIT_MS = 8_000L
     const val END_OF_TRACK = -1
     val CHOICES = listOf(15, 30, 45, 60)
 
     sealed interface State {
         data object Off : State
-        /** [endsAtElapsed] is on the SystemClock.elapsedRealtime clock. */
-        data class Counting(val endsAtElapsed: Long, val minutes: Int) : State
+        /**
+         * [endsAtElapsed] is on the SystemClock.elapsedRealtime clock. [left] makes each minute a
+         * new value: a StateFlow drops equal ones, which froze the countdown outside the app.
+         */
+        data class Counting(val endsAtElapsed: Long, val minutes: Int, val left: Int = minutes) : State
         data object UntilTrackEnds : State
         data object Fading : State
         /** The player ignored the pause request, so the volume was left at 0. */
@@ -42,7 +58,14 @@ object SleepTimer {
     }
 
     /** Valid request: one of [CHOICES], [END_OF_TRACK], or 0 to cancel. */
-    fun isValidRequest(minutes: Int): Boolean = minutes == 0 || minutes == END_OF_TRACK || minutes in 1..240
+    fun isValidRequest(minutes: Int): Boolean = minutes == 0 || minutes == END_OF_TRACK || minutes in 1..MAX_MINUTES
+
+    /** The new end after "Add 10 min", or null when it isn't counting down or is at the 4-hour limit. */
+    fun extended(state: State, nowElapsed: Long): Long? {
+        val ends = (state as? State.Counting)?.endsAtElapsed ?: return null
+        val next = minOf(maxOf(ends, nowElapsed) + EXTEND_MINUTES * 60_000L, nowElapsed + MAX_MINUTES * 60_000L)
+        return next.takeIf { it > ends }
+    }
 
     /**
      * Volume steps for a fade from [startIndex] to 0 over [durationMs]: one entry per
