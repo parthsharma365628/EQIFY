@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.7.0)
+# Device test checklist (0.5.1 to 0.7.1)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -77,6 +77,11 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 ## 15. Correction strength (0.7.0)
 - [ ] With a headphone correction active, move Correction strength on the Headphones screen to 50%. The correction sounds milder, and it stays at 50% after restarting the app.
 - [ ] Move an EQ slider afterwards. The correction doesn't jump back to full.
+
+## 16. Song detection (0.7.1)
+- [ ] Play a song, force stop EQify, then open it. Home shows the song that is already playing, without skipping.
+- [ ] While music plays, let YouTube or Spotify post an alert (a new video, an offer). Home keeps showing the song.
+- [ ] Check that each of your music apps is still detected.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

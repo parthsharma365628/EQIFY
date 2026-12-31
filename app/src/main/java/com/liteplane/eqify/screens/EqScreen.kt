@@ -1095,7 +1095,11 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
             )
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().toggleable(value = levelMatch, role = Role.Switch,
+                onValueChange = { EqState.setLevelMatchActive(it) }),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
                 Text("Match loudness", style = MaterialTheme.typography.bodyMedium, color = c.textPrimary)
                 Text(
@@ -1104,7 +1108,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall, color = c.textMuted
                 )
             }
-            Switch(checked = levelMatch, onCheckedChange = { EqState.setLevelMatchActive(it) })
+            Switch(checked = levelMatch, onCheckedChange = null)
         }
 
         deviceSourceLabel?.let {

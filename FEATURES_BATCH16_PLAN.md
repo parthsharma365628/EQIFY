@@ -1,0 +1,42 @@
+# Batch 16: plan
+
+Chosen 2026-12-31. Target: **0.7.1-beta** (versionCode 19). Reliability and accessibility only: nothing here changes the sound, so earlier sound features stay easy to test.
+
+| # | Feature | Effort |
+|---|---|---|
+| A | More reliable song detection | S |
+| B | Screen reader fixes | S |
+| C | Simulated tests of widgets, tiles, automation and backup | S |
+
+## Shared paths and how features stay apart
+
+1. **Song detection:** only `MediaListenerService` changes. It still reports through `NowPlayingState.updateSong`, so genre, learning and Sound per app are untouched.
+2. **Gain chain, backup, outside surfaces:** no changes.
+
+## A. Song detection
+
+- Music already playing when EQify connects is read from the current notifications. With several players, a playing one wins, then the newest.
+- Only player notifications count: a media session, the transport category or a media style. Before, any alert from a supported app counted as a song, which also dropped manual settings.
+- When Android drops the listener, EQify asks to be reconnected.
+- **Risk:** a music app whose player has none of the three signs would no longer be detected. Media controls need a session, so this is unlikely; the checklist covers it.
+
+## B. Screen readers
+
+- "Pure black" and "Match loudness" are one labelled switch each.
+- The theme preview is read as "Preview of the theme" instead of as unnamed controls that do nothing.
+
+## C. Simulated tests
+
+Robolectric, Android 8, 12, 14 and 15, with the real service. Kept outside the repository because they need extra downloads. No fault found in the widgets, tiles, automation or backup.
+
+## Privacy
+
+EQify now ignores more notifications than before. Nothing new leaves the phone.
+
+---
+
+## Correction log
+
+| Date | Who | Change | Why |
+|---|---|---|---|
+| 2026-12-31 | Planner | Built as 0.7.1-beta. Not yet checked on a phone. | — |

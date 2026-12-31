@@ -2,10 +2,11 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.7.0-beta** (versionCode 18).
+Last updated: 2026-12-31, **0.7.1-beta** (versionCode 19).
 
-0.7.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
-screens and service, thousands of random taps, no crash. It has no sound, so nothing
+0.7.1 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
+backup round trip and song detection were tested there too. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
 
 Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v2.md`.
@@ -23,6 +24,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Song detection reliability | 0.7.1 | Built | Picks up music that was already playing when EQify starts; ignores alerts and offers from music apps (`MediaNotificationRules.kt`); asks Android to reconnect if the listener is dropped. **Unit-tested and run in a simulator; not device-tested.** |
 | Quick fixes | 0.7.0 | Built | EQ screen menu: seven plain complaints ("Too boomy", "Voices are too quiet"), each a small tone change. Unsaved until Save; Undo in the sheet. **Unit-tested and clicked through in a simulator; not device-tested.** |
 | Headphone correction strength | 0.7.0 | Built | Headphones screen, on the selected headphone's card: 25–100%, for all headphones, default 100%. Shared profiles keep the full correction; GraphicEQ export uses the strength. Backed up. **Unit-tested and clicked through in a simulator; not device-tested.** |
 | Night mode | 0.6.0 | Built | Settings → Sound: Off / Quiet hours / On. A compressor stage inside the Balanced processor that softens loud parts and lifts quiet ones; not configured while off. Off by default. Backed up. **Compiled and unit-tested; not device-tested.** |

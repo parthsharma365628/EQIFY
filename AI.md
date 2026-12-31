@@ -447,6 +447,11 @@ and static Pages models.
 - **Quick fixes:** `QuickFix.kt` (pure) and `QuickFixSheet` in `EqScreen.kt`. Fixes edit the tone like a slider does (`applyAsUnsaved`, shared with Tune by ear), one undo step each.
 - **Correction strength:** `CorrectionStrength.kt` (pure). Path A scales the correction once, before `combineGains`. `EqState.currentHeadphoneCorrection` holds the scaled values: never scale it again. Use `EqState.fullHeadphoneCorrection` only for sharing.
 
+## 0.7.1 (FEATURES_BATCH16_PLAN.md)
+
+- **Song detection:** `MediaListenerService` accepts only player notifications (`MediaNotificationRules.isPlayer`). Never go back to checking the package alone: the same apps post alerts and offers.
+- **Accessibility:** a switch row is one element: `toggleable` on the row and `onCheckedChange = null` on the `Switch` (or use `SwitchRow`).
+
 ## Release builds
 
 See `RELEASING.md`. Release builds:
