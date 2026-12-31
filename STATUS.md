@@ -2,9 +2,9 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.6.1-beta** (versionCode 17).
+Last updated: 2026-12-31, **0.7.0-beta** (versionCode 18).
 
-0.6.1 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+0.7.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
 
@@ -23,6 +23,8 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Quick fixes | 0.7.0 | Built | EQ screen menu: seven plain complaints ("Too boomy", "Voices are too quiet"), each a small tone change. Unsaved until Save; Undo in the sheet. **Unit-tested and clicked through in a simulator; not device-tested.** |
+| Headphone correction strength | 0.7.0 | Built | Headphones screen, on the selected headphone's card: 25–100%, for all headphones, default 100%. Shared profiles keep the full correction; GraphicEQ export uses the strength. Backed up. **Unit-tested and clicked through in a simulator; not device-tested.** |
 | Night mode | 0.6.0 | Built | Settings → Sound: Off / Quiet hours / On. A compressor stage inside the Balanced processor that softens loud parts and lifts quiet ones; not configured while off. Off by default. Backed up. **Compiled and unit-tested; not device-tested.** |
 | Hearing check | 0.6.0 | Built | Headphones → Add correction: 8 tones, a gentle curve saved as the custom correction "My hearing" (one for both ears). Not a medical test; the levels aren't saved. **Compiled and unit-tested; not device-tested.** |
 | Check EQify | 0.5.9 | Built | Settings → Feedback → Check EQify: what works, what to fix, Copy report. Send feedback includes the same report. **Compiled and unit-tested; not device-tested.** |

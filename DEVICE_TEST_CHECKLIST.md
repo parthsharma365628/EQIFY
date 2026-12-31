@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.6.1)
+# Device test checklist (0.5.1 to 0.7.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -69,6 +69,14 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Press Home during a tone. It stops, and the EQ is back on when you return.
 - [ ] Start with the volume very low. After the first tone it asks you to turn it up.
 - [ ] Finish and tap Save and use. "My hearing" is selected. Close a second check halfway: the EQ sound comes back.
+
+## 14. Quick fixes (0.7.0)
+- [ ] With music playing, EQ screen menu → Quick fixes. Tap each one: the change is audible and matches its words. Undo takes back one tap.
+- [ ] Tap Done, then Save. The next song in that genre keeps the change.
+
+## 15. Correction strength (0.7.0)
+- [ ] With a headphone correction active, move Correction strength on the Headphones screen to 50%. The correction sounds milder, and it stays at 50% after restarting the app.
+- [ ] Move an EQ slider afterwards. The correction doesn't jump back to full.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

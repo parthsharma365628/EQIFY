@@ -622,10 +622,10 @@ class EqProcessingService : Service() {
                         EqState.levelMatchActive
                     ) { b, s, loud, match -> Triple(b, s, loud) to match },
                     repository.smoothEqTransitions,
-                    HeadphoneDetector.correctionSuppressed
-                ) { l, m, bsm, smooth, noHp ->
+                    combine(HeadphoneDetector.correctionSuppressed, repository.correctionStrength) { off, s -> off to s }
+                ) { l, m, bsm, smooth, hp ->
                     val bs = bsm.first
-                    AudioSettingsState(l, m, bs.first, smooth, noHp, bs.second, bs.third, bsm.second)
+                    AudioSettingsState(l, m, bs.first, smooth, hp.first, bs.second, bs.third, bsm.second, hp.second)
                 },
                 combine(
                     // Precedence below the manual path: device preset, app preset, then genre.
@@ -658,6 +658,7 @@ class EqProcessingService : Service() {
                     bassBoost     = t2.bassBoost,
                     smoothTransitions = t2.smoothTransitions,
                     correctionSuppressed = t2.correctionSuppressed,
+                    correctionStrength = t2.correctionStrength,
                     genreStrength = t2.genreStrength,
                     loudness      = t2.loudness,
                     levelMatch    = t2.levelMatch,
@@ -718,7 +719,7 @@ class EqProcessingService : Service() {
                 // Fetch headphone correction (cached after first fetch — no repeated calls).
                 // Not on headphones (phone speaker / "Not headphones" device): none at all; the
                 // saved selection is kept, so reconnecting restores it (FEATURE_HEADPHONE_DETECTION.md).
-                val hpCorrection = if (pipe.correctionSuppressed) {
+                val fullCorrection = if (pipe.correctionSuppressed) {
                     EqState.updateHeadphoneCorrectionStatus(HeadphoneCorrectionStatus.NotOnHeadphones(
                         HeadphoneDetector.output.value?.displayName ?: "Phone speaker"))
                     FloatArray(8)
@@ -741,7 +742,9 @@ class EqProcessingService : Service() {
                         FloatArray(8)
                     }
                 }
-                EqState.updateHeadphoneCorrection(hpCorrection)
+                // Every later step, the manual path included, uses the scaled values.
+                val hpCorrection = CorrectionStrength.apply(fullCorrection, pipe.correctionStrength)
+                EqState.updateHeadphoneCorrection(fullCorrection, hpCorrection)
 
                 // A song corrected to one of the user's presets uses that preset's
                 // curve; a deleted/unknown preset falls back to Flat.
@@ -891,6 +894,7 @@ class EqProcessingService : Service() {
         /** User versions of built-in curves (FEATURE_CUSTOM_GENRE_CURVES.md). */
         val genreOverrides: Map<String, List<Float>> = emptyMap(),
         val correctionSuppressed: Boolean = false,
+        val correctionStrength: Float = CorrectionStrength.DEFAULT,
         val genreStrength: Float = GenreStrength.DEFAULT,
         /** A preset that replaces genre: the device's, else the playing app's (FEATURES_BATCH9_PLAN.md). */
         val fixedPreset: String? = null,
@@ -925,7 +929,8 @@ class EqProcessingService : Service() {
         val correctionSuppressed: Boolean,
         val genreStrength: Float,
         val loudness: List<Float>,
-        val levelMatch: Boolean
+        val levelMatch: Boolean,
+        val correctionStrength: Float
     )
 
     private data class AutoSnapshot(

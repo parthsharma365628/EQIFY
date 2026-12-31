@@ -102,6 +102,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DEVICE_CHOICES        = stringPreferencesKey("device_headphone_choices")
         val GENRE_OVERRIDES       = stringPreferencesKey("genre_curve_overrides")
         val GENRE_STRENGTH        = floatPreferencesKey("genre_strength")
+        val CORRECTION_STRENGTH   = floatPreferencesKey("correction_strength")
         val DEVICE_PROFILES       = stringPreferencesKey("device_profiles")
         val APP_PRESETS           = stringPreferencesKey("app_presets")
         val UPDATE_AUTO_CHECK     = booleanPreferencesKey("update_auto_check")
@@ -238,6 +239,12 @@ class UserPreferencesRepository(private val context: Context) {
 
     /** Genre strength, 0–125% as 0..1.25 (FEATURES_NEXT_PLAN.md §2). */
     val genreStrength: Flow<Float> = pref { GenreStrength.normalise(it[Keys.GENRE_STRENGTH]) }
+
+    /** Headphone correction strength, 25–100% as 0.25..1 (FEATURES_BATCH15_PLAN.md B). */
+    val correctionStrength: Flow<Float> = pref { CorrectionStrength.normalise(it[Keys.CORRECTION_STRENGTH]) }
+    suspend fun setCorrectionStrength(value: Float) {
+        context.dataStore.edit { it[Keys.CORRECTION_STRENGTH] = CorrectionStrength.normalise(value) }
+    }
 
     // ── Batch 2 (FEATURES_BATCH2_PLAN.md) ─────────────────────────────
     val volumeAwareBass: Flow<Boolean> = pref { it[Keys.VOLUME_AWARE_BASS] ?: false }

@@ -69,7 +69,9 @@ data class ShareDraft(
     /** Sharing an imported correction by itself: flat tone, correction always included. */
     val correctionOnly: Boolean = false,
     val includeCorrection: Boolean = true,
-    val includeBass: Boolean = true
+    val includeBass: Boolean = true,
+    /** Shared profiles carry the full correction; only the GraphicEQ export plays at this strength. */
+    val correctionStrength: Float = CorrectionStrength.DEFAULT
 ) {
     val profile: SharedEqProfile
         get() = SharedEqProfile(
@@ -88,7 +90,10 @@ data class ShareDraft(
     val graphicEqGains: FloatArray
         get() = EqProfileManager.combineGains(
             tone.toFloatArray(),
-            (correction.takeIf { includeCorrection || correctionOnly }?.gains ?: emptyList()).toFloatArray(),
+            CorrectionStrength.apply(
+                (correction.takeIf { includeCorrection || correctionOnly }?.gains ?: emptyList()).toFloatArray(),
+                correctionStrength
+            ),
             bass.takeIf { includeBass } ?: 0f
         )
     val graphicEqFileName: String get() = "$cleanName GraphicEQ.txt"
@@ -330,14 +335,56 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
         }
         _quiz.value = null
         EqState.setLevelMatchActive(levelMatchBefore)
-        val preset = if (isDefaultPreset(quizPreset) && !GenreCurveOverrides.isCustomisable(quizPreset))
-            "Custom" else quizPreset // same rule as updateBand
+        applyAsUnsaved(quizTone, quizPreset)
+        showSaveHint()
+    }
+
+    /** Plays [tone] as an unsaved change to [presetName]; same naming rule as updateBand. */
+    private fun applyAsUnsaved(tone: List<Float>, presetName: String) {
+        val preset = if (isDefaultPreset(presetName) && !GenreCurveOverrides.isCustomisable(presetName))
+            "Custom" else presetName
         _activePreset.value = preset
-        _bands.value = quizTone
+        _bands.value = tone
         _hasUnsavedChanges.value = true
-        EqState.applyManualAdjustment(quizTone.toFloatArray(), preset)
+        EqState.applyManualAdjustment(tone.toFloatArray(), preset)
+    }
+
+    private fun showSaveHint() {
+        val preset = _activePreset.value
         _shareMessage.value = if (GenreCurveOverrides.isCustomisable(preset))
             "Tap Save to keep it for every $preset song" else "Tap Save to keep it"
+    }
+
+    // ── Quick fixes (Batch 15 A) ──────────────────────────────────────
+
+    private val _showQuickFixes = MutableStateFlow(false)
+    val showQuickFixes: StateFlow<Boolean> = _showQuickFixes.asStateFlow()
+
+    fun openQuickFixes() {
+        if (!EqState.isEqEnabled.value) {
+            _shareMessage.value = "Turn EQify on first, then use Quick fixes."
+            return
+        }
+        EqState.setBypassed(false)
+        _showQuickFixes.value = true
+    }
+
+    /** False when the tone is already at its limit, so nothing changed. */
+    fun applyQuickFix(fix: QuickFix): Boolean {
+        val tone = (if (EqState.manualOverrideActive.value) EqState.baseToneGains.value
+            else EqState.activeToneGains.value).toList()
+        val fixed = fix.apply(tone)
+        if (fixed == tone) return false
+        rememberForUndo()
+        presetSelectionJob?.cancel()
+        lastBandChangeMs = null
+        applyAsUnsaved(fixed, _activePreset.value)
+        return true
+    }
+
+    fun closeQuickFixes(changed: Boolean) {
+        _showQuickFixes.value = false
+        if (changed && _hasUnsavedChanges.value) showSaveHint()
     }
 
     // ── Preset selection ──────────────────────────────────────────────
@@ -538,7 +585,8 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
                 tone = tone.toList(),
                 correction = correctionForShare(),
                 bass = EqState.bassBoostLevel.value.takeIf { it > 0f && it <= EqProfileCodec.MAX_BASS_DB },
-                isBuiltIn = presetName != null && isDefaultPreset(presetName) && !isCustomised(presetName)
+                isBuiltIn = presetName != null && isDefaultPreset(presetName) && !isCustomised(presetName),
+                correctionStrength = repository.correctionStrength.first()
             )
         }
     }
@@ -552,7 +600,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
                     else -> false
                 }
                 if (!ready) null else SharedCorrection(SharedCorrection.Kind.DATASET, selection.name,
-                    EqState.currentHeadphoneCorrection.value.toList())
+                    EqState.fullHeadphoneCorrection)
             }
             is HeadphoneCorrectionSelection.Custom -> customEqProfiles.find(selection.profileId)?.let {
                 SharedCorrection(SharedCorrection.Kind.CUSTOM, it.displayName, it.gains)
@@ -984,6 +1032,9 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
         )
     }
 
+    if (vm.showQuickFixes.collectAsState().value) {
+        QuickFixSheet(canUndo = canUndo, onFix = vm::applyQuickFix, onUndo = vm::undo, onClose = vm::closeQuickFixes)
+    }
     quiz?.let {
         TuneByEarSheet(it, playing = NowPlayingState.observation.collectAsState().value != null,
             onPlay = vm::playQuiz, onAnswer = vm::answerQuiz, onCancel = vm::cancelQuiz)
@@ -1015,6 +1066,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
                             menuOpen = false; vm.resetToDefault(activePreset)
                         }
                     }
+                    MenuItem("Quick fixes", EqIcons.Check) { menuOpen = false; vm.openQuickFixes() }
                     MenuItem("Tune by ear", EqIcons.Tune) { menuOpen = false; vm.startQuiz() }
                     MenuItem("Share", EqIcons.Share) { menuOpen = false; vm.openShare() }
                     MenuItem("Show sound layers", EqIcons.GraphicEq) { menuOpen = false; showLayers = true }
@@ -1177,6 +1229,29 @@ private fun TuneByEarSheet(
         TonalButton("I prefer A", onClick = { onAnswer(TasteQuiz.Choice.A) }, modifier = Modifier.fillMaxWidth())
         TonalButton("I prefer B", onClick = { onAnswer(TasteQuiz.Choice.B) }, modifier = Modifier.fillMaxWidth())
         TextAction("No difference", onClick = { onAnswer(TasteQuiz.Choice.SAME) }, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun QuickFixSheet(canUndo: Boolean, onFix: (QuickFix) -> Boolean, onUndo: () -> Unit, onClose: (Boolean) -> Unit) {
+    var applied by remember { mutableIntStateOf(0) }
+    var note by remember { mutableStateOf("Pick what's wrong. Each tap changes the sound a little.") }
+    EqSheet(
+        title = "Quick fixes",
+        subtitle = note,
+        onDismiss = { onClose(applied > 0) },
+        actions = {
+            // Only undoes what was done here, not earlier edits.
+            TextAction("Undo", enabled = canUndo && applied > 0, onClick = { onUndo(); applied--; note = "Undone." })
+            PrimaryButton("Done", { onClose(applied > 0) })
+        }
+    ) {
+        QuickFix.entries.forEach { fix ->
+            SettingRow(title = fix.title, subtitle = fix.effect, onClick = {
+                note = if (onFix(fix)) { applied++; "${fix.effect}. Tap again for more." }
+                    else "That's as far as it goes."
+            })
+        }
     }
 }
 

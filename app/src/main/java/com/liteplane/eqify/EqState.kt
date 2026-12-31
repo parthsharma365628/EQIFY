@@ -86,6 +86,10 @@ object EqState {
     private val _currentHeadphoneCorrection = MutableStateFlow(FloatArray(8))
     val currentHeadphoneCorrection = _currentHeadphoneCorrection.asStateFlow()
 
+    /** The same correction before correction strength; only for sharing it under its own name. */
+    @Volatile var fullHeadphoneCorrection: List<Float> = List(8) { 0f }
+        private set
+
     private val _headphoneCorrectionStatus =
         MutableStateFlow<HeadphoneCorrectionStatus>(HeadphoneCorrectionStatus.Idle)
     val headphoneCorrectionStatus = _headphoneCorrectionStatus.asStateFlow()
@@ -146,8 +150,10 @@ object EqState {
         if (_activePresetName.value == oldName) _activePresetName.value = newName
     }
 
-    fun updateHeadphoneCorrection(correction: FloatArray) {
-        _currentHeadphoneCorrection.value = correction.copyOf()
+    /** [applied] is [full] scaled by correction strength. */
+    fun updateHeadphoneCorrection(full: FloatArray, applied: FloatArray) {
+        fullHeadphoneCorrection = full.toList()
+        _currentHeadphoneCorrection.value = applied.copyOf()
     }
 
     fun updateHeadphoneCorrectionStatus(status: HeadphoneCorrectionStatus) {

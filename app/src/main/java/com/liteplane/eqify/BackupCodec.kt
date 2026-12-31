@@ -56,6 +56,7 @@ object BackupCodec {
         "headphone_auto_detect" to Type.BOOLEAN,
         "bass_boost_level" to Type.FLOAT,
         "genre_strength" to Type.FLOAT,
+        "correction_strength" to Type.FLOAT,
         "volume_aware_bass" to Type.BOOLEAN,
         "notification_bass_button" to Type.BOOLEAN,
         "loudness_compensation" to Type.BOOLEAN,
@@ -235,6 +236,7 @@ object BackupCodec {
     fun normaliseSetting(key: String, value: Any): Any? = when (key) {
         "bass_boost_level" -> DeviceProfiles.normaliseBass(value as Float)
         "genre_strength" -> GenreStrength.normalise(value as Float)
+        "correction_strength" -> CorrectionStrength.normalise(value as Float)
         "volume_cap_level" -> VolumeCap.normalise(value as Float)
         "balance" -> StereoBalance.normalise(value as Float)
         "night_mode" -> NightModeSetting.fromStorage(value as String).name

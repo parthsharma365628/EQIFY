@@ -36,6 +36,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.liteplane.eqify.ui.components.*
 
@@ -188,6 +189,10 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /** Use the EQ with no headphone correction, and remember that for the connected device. */
+    val correctionStrength = repository.correctionStrength
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CorrectionStrength.DEFAULT)
+    fun setCorrectionStrength(value: Float) { viewModelScope.launch { repository.setCorrectionStrength(value) } }
+
     fun selectNoCorrection() {
         pendingDatasetSelection = false // so "Done" doesn't put a dataset back
         viewModelScope.launch { repository.selectNoCorrection() }
@@ -336,6 +341,7 @@ fun HeadphonesScreen(
     val favorites by vm.favorites.collectAsState()
     val customProfiles by vm.customProfiles.collectAsState()
     val selection by vm.correctionSelection.collectAsState()
+    val correctionStrength by vm.correctionStrength.collectAsState()
     val importMessage by vm.importMessage.collectAsState()
     var renameProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var deleteProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
@@ -487,7 +493,7 @@ fun HeadphonesScreen(
                 item(key = "selected") {
                     SelectedHeadphoneCard(
                         if (selection == HeadphoneCorrectionSelection.None) "No correction" else localSelectedHeadphone,
-                        correctionStatus, correctionGains.toList())
+                        correctionStatus, correctionGains.toList(), correctionStrength, vm::setCorrectionStrength)
                 }
                 item(key = "noCorrection") {
                     val noneSelected = selection == HeadphoneCorrectionSelection.None
@@ -608,7 +614,10 @@ private fun correctionUi(status: HeadphoneCorrectionStatus, name: String): Corre
 }
 
 @Composable
-private fun SelectedHeadphoneCard(name: String, status: HeadphoneCorrectionStatus, correction: List<Float> = emptyList()) {
+private fun SelectedHeadphoneCard(
+    name: String, status: HeadphoneCorrectionStatus, correction: List<Float> = emptyList(),
+    strength: Float = CorrectionStrength.DEFAULT, onStrength: (Float) -> Unit = {}
+) {
     val c = EqifyTheme.colors
     val ui = correctionUi(status, name)
     EqCard {
@@ -639,8 +648,35 @@ private fun SelectedHeadphoneCard(name: String, status: HeadphoneCorrectionStatu
                 modifier = Modifier.padding(top = EqSpacing.xs)
             )
             Text(summary, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            Spacer(Modifier.height(EqSpacing.m))
+            CorrectionStrengthControl(strength, onStrength)
         }
     }
+}
+
+@Composable
+private fun CorrectionStrengthControl(value: Float, onChange: (Float) -> Unit) {
+    val c = EqifyTheme.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: value
+    val percent = CorrectionStrength.percent(shown)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Correction strength", style = MaterialTheme.typography.titleSmall, color = c.textPrimary)
+            Text("Lower it if the correction sounds too strong. For all headphones.",
+                style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
+        Text("$percent%", style = MaterialTheme.typography.labelMedium,
+            color = if (percent == 100) c.textMuted else c.accent)
+    }
+    Slider(
+        value = shown,
+        onValueChange = { dragging = CorrectionStrength.normalise(it) },
+        onValueChangeFinished = { dragging?.let(onChange); dragging = null },
+        valueRange = CorrectionStrength.MIN..CorrectionStrength.MAX,
+        steps = Math.round((CorrectionStrength.MAX - CorrectionStrength.MIN) / CorrectionStrength.STEP) - 1,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Correction strength $percent percent" }
+    )
 }
 
 @Composable

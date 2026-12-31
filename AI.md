@@ -442,6 +442,11 @@ and static Pages models.
   - It is not a gain layer: the gain chain is unchanged.
 - **Hearing check:** `HearingCheck.kt` (pure curve), `HearingTonePlayer.kt` and `screens/HearingCheckSheet.kt`. While it runs, the EQ is bypassed and audio focus is held; both are restored in `onDispose`. Only the final curve is saved, as an ordinary custom correction.
 
+## 0.7.0 features (FEATURES_BATCH15_PLAN.md)
+
+- **Quick fixes:** `QuickFix.kt` (pure) and `QuickFixSheet` in `EqScreen.kt`. Fixes edit the tone like a slider does (`applyAsUnsaved`, shared with Tune by ear), one undo step each.
+- **Correction strength:** `CorrectionStrength.kt` (pure). Path A scales the correction once, before `combineGains`. `EqState.currentHeadphoneCorrection` holds the scaled values: never scale it again. Use `EqState.fullHeadphoneCorrection` only for sharing.
+
 ## Release builds
 
 See `RELEASING.md`. Release builds:
