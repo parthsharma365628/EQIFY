@@ -215,7 +215,7 @@ private fun PermissionWalkthrough(
                 Text(description, style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
                     textAlign = TextAlign.Center)
                 Row(
-                    Modifier.semantics { contentDescription = "Step ${step + 1} of 4" },
+                    Modifier.semantics { contentDescription = "Step ${step + 1} of $total" },
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

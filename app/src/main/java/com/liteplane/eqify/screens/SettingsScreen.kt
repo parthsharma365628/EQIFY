@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -22,9 +23,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
@@ -35,6 +38,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.liteplane.eqify.ui.components.*
 import com.liteplane.eqify.ui.theme.*
+import kotlinx.coroutines.launch
 
 /*
  * Settings (UI_REDESIGN.md §6 "Settings"). UI only: every value and action
@@ -92,6 +96,17 @@ fun SettingsScreen(
     val indianGenres by vm.indianGenres.collectAsState(initial = false)
     val toneTilt by vm.toneTilt.collectAsState(initial = 0f)
     val gentleStart by vm.gentleStart.collectAsState(initial = false)
+    val soundPreset by EqState.activePresetName.collectAsState()
+    val soundBass by EqState.bassBoostLevel.collectAsState()
+    val soundCorrection by EqState.currentHeadphoneCorrection.collectAsState()
+    var showActiveSound by remember { mutableStateOf(false) }
+    val activeSound = ActiveSound.items(ActiveSound.Facts(
+        eqOn = isEqEnabled, preset = soundPreset, bassDb = soundBass, toneTilt = toneTilt,
+        correctionActive = !SoundLayers.isFlat(soundCorrection.toList()),
+        loudnessCompensation = loudnessCompensation, nightMode = nightMode,
+        balancedRunning = limiterStatus.enabled, balance = balance, forceMono = forceMono,
+        volumeLimit = volumeCapLevel.takeIf { volumeCapEnabled }, quietHours = quietEnabled
+    ))
     var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
     val headphoneAutoDetect   by vm.headphoneAutoDetect.collectAsState(initial = true)
@@ -253,22 +268,47 @@ fun SettingsScreen(
     if (showPrivacySheet) PrivacySheet(onDismiss = { showPrivacySheet = false })
     if (showLicencesSheet) LicencesSheet(onDismiss = { showLicencesSheet = false })
 
+    if (showActiveSound) ActiveSoundSheet(activeSound, eqOn = isEqEnabled, onOff = vm::turnOff,
+        onDismiss = { showActiveSound = false })
+
+    // ── Search (FEATURES_BATCH20_PLAN.md A) ───────────────────────────
+    var searchQuery by rememberSaveable { mutableStateOf<String?>(null) }
+    val searching = searchQuery != null
+    val searchIndex = remember { SettingsIndex() }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    BackHandler(enabled = searching) { searchQuery = null }
+
     // ── UI ────────────────────────────────────────────────────────────
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge, color = c.textPrimary) },
-                navigationIcon = { IconAction(EqIcons.Back, "Back", onNavigateBack, tint = c.textPrimary) },
+                title = {
+                    val q = searchQuery
+                    if (q == null) Text("Settings", style = MaterialTheme.typography.titleLarge, color = c.textPrimary)
+                    else SettingsSearchField(q, { searchQuery = it })
+                },
+                navigationIcon = {
+                    if (searching) IconAction(EqIcons.Back, "Close search", { searchQuery = null }, tint = c.textPrimary)
+                    else IconAction(EqIcons.Back, "Back", onNavigateBack, tint = c.textPrimary)
+                },
+                actions = {
+                    if (!searching) IconAction(EqIcons.Search, "Search settings", { searchQuery = "" }, tint = c.textPrimary)
+                },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = c.background)
             )
         },
         containerColor = c.background
     ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+        CompositionLocalProvider(LocalSettingsIndex provides searchIndex) {
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
+                // Hidden behind the results: a screen reader shouldn't read it.
+                .then(if (searching) Modifier.clearAndSetSemantics { } else Modifier)
+                .verticalScroll(scroll)
+                .onGloballyPositioned { searchIndex.column = it }
                 .padding(bottom = EqSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(EqSpacing.xs)
         ) {
@@ -288,13 +328,13 @@ fun SettingsScreen(
             }
 
             Group("Appearance") {
-                AppearanceSettings(
+                Box(Modifier.findable("Theme and colours", "Mode, accent colour, pure black")) { AppearanceSettings(
                     settings = themeSettings,
                     onMode = vm::setThemeMode,
                     onAccent = vm::setThemeAccent,
                     onDynamic = vm::setDynamicColor,
                     onPureBlack = vm::setPureBlack
-                )
+                ) }
                 RowDivider()
                 SwitchRow(
                     title = "Mini spectrum on Home",
@@ -306,6 +346,14 @@ fun SettingsScreen(
             }
 
             Group("Sound") {
+                SettingRow(
+                    title = "What's changing your sound",
+                    subtitle = if (isEqEnabled) ActiveSound.summary(activeSound) else "EQify is paused",
+                    icon = EqIcons.Info,
+                    onClick = { showActiveSound = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
+                RowDivider()
                 SwitchRow(
                     title = "Auto EQ",
                     subtitle = if (isEqEnabled) "Applying genre profiles automatically"
@@ -793,6 +841,17 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+        searchQuery?.let { q ->
+            SettingsSearchResults(q, searchIndex, onPick = { entry ->
+                searchQuery = null
+                // A little above the row, so its group title or neighbour gives context.
+                searchIndex.top(entry.title)?.let { y ->
+                    scope.launch { scroll.animateScrollTo((y.toInt() - scroll.viewportSize / 4).coerceAtLeast(0)) }
+                }
+            })
+        }
+        }
     }
 }
 
@@ -803,7 +862,7 @@ private fun BalanceRow(balance: Float, available: Boolean, onChange: (Float) -> 
     val c = EqifyTheme.colors
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging ?: balance
-    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
+    Column(Modifier.findable("Stereo balance", null).fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Stereo balance", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(StereoBalance.label(shown), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
@@ -843,13 +902,31 @@ private fun SafeListeningInfoSheet(onReset: () -> Unit, onDismiss: () -> Unit) {
     }
 }
 
+/** Everything on top of the preset, each with its own off switch (FEATURES_BATCH20_PLAN.md B). */
+@Composable
+private fun ActiveSoundSheet(items: List<ActiveSound.Item>, eqOn: Boolean, onOff: (ActiveSound.Off) -> Unit, onDismiss: () -> Unit) {
+    EqSheet(
+        title = "What's changing your sound",
+        subtitle = if (eqOn) "Everything that is on right now." else "EQify is paused, so your music plays without EQ.",
+        onDismiss = onDismiss
+    ) {
+        items.forEach { item ->
+            SettingRow(title = item.title, subtitle = item.detail, trailing = item.off?.let { off ->
+                { TextAction("Turn off", { onOff(off) },
+                    modifier = Modifier.semantics { contentDescription = "Turn off ${item.title}" }) }
+            })
+        }
+        if (items.isEmpty()) Text("Nothing else is on.", style = MaterialTheme.typography.bodyMedium, color = EqifyTheme.colors.textMuted)
+    }
+}
+
 /** Overall tone (FEATURES_BATCH19_PLAN.md A). */
 @Composable
 private fun ToneTiltRow(value: Float, onChange: (Float) -> Unit) {
     val c = EqifyTheme.colors
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shown = dragging ?: value
-    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
+    Column(Modifier.findable("Overall tone", "Warmer or brighter for every preset and genre").fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Overall tone", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
             Text(ToneTilt.label(shown), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
@@ -974,7 +1051,9 @@ private fun RestoreBackupSheet(
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     // SectionHeader adds 4 dp of its own; 12 more lines the title up with row text at 16 dp.
     SectionHeader(title, modifier = Modifier.padding(start = EqSpacing.m, top = EqSpacing.l))
-    Column(Modifier.fillMaxWidth(), content = content)
+    CompositionLocalProvider(LocalSettingsGroup provides title) {
+        Column(Modifier.fillMaxWidth(), content = content)
+    }
     HorizontalDivider(color = EqifyTheme.colors.outline)
 }
 

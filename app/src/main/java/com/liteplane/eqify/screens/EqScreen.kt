@@ -605,6 +605,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
             runCatching { (getApplication<Application>() as EqifyApplication).genreCoordinator.deletePreset(name) }
         }
         if (_activePreset.value == name) selectPreset("Flat")
+        undoStack.edit { ToneUndo.deleted(it, name) }
         _showDeleteConfirm.value = null
     }
 
@@ -622,6 +623,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
             customGainsCache.remove(oldName)?.let { customGainsCache[name] = it }
             if (_activePreset.value == oldName) _activePreset.value = name
             EqState.renamePreset(oldName, name)
+            undoStack.edit { ToneUndo.renamed(it, oldName, name) }
             null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

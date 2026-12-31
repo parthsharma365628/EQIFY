@@ -491,11 +491,15 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
 
-## 0.7.2 to 0.10.0
+## 0.7.2 to 0.11.0
 
 - A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
 - Tone previews (Tune by ear, Compare presets) go through `EqScreenViewModel.previewing`; add any new preview there, so the sliders and preset name don't follow it.
 - Adding a built-in preset: `migrateLegacyCustomPresets` renames a user preset with the same name, and everything that points at it. Genres only for the Indian setting belong in `IndianGenres.NAMES`, which automatic detection skips while the setting is off.
+- Settings search: rows built on `SettingRow` are found by themselves. Give any other kind of settings row `Modifier.findable(title)`. A key in `SettingsSearch.SYNONYMS` must be the exact row title.
+- A new feature that changes the sound or volume gets an entry in `ActiveSound`.
+- The selected headphone is blank until one is chosen. Never use a real model as a default.
+- Undo snapshots hold preset names, so a rename or delete must also update `undoStack`.
 - `EqState.extraLayer` (loudness compensation plus overall tone) is the layer both EQ paths add after bass. A new always-on tone layer belongs there. Never put it in the slider values.
 - `setConnectVolume` in the service is the one place that sets volume when an output connects.
 - `AutoBackupRules.toDelete` is the only thing that picks files to delete in the user's folder. Keep its name pattern strict.

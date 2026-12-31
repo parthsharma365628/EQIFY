@@ -43,8 +43,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Increase versionCode for every build you hand out.
-        versionCode = 23
-        versionName = "0.10.0-beta"
+        versionCode = 24
+        versionName = "0.11.0-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

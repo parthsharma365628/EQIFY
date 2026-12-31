@@ -177,7 +177,7 @@ fun HomeScreen(
             activePreset = activePreset,
             serviceRunning = serviceRunning,
             onToggleEq = { viewModel.setEqEnabled(it) },
-            headphoneName = selectedHeadphone,
+            headphoneName = selectedHeadphone.ifBlank { NO_HEADPHONES },
             correctionStatus = correctionStatus,
             onHeadphoneClick = onNavigateToHeadphones,
             bassLevel = bassLevel,
@@ -362,7 +362,7 @@ private fun GenreStatus(state: GenreUiState) {
                 }
             }
             if (state.source != "Manual correction") {
-                Text("Found via ${state.source}" + if (state.isFallback) ", as a fallback" else "",
+                Text((if (state.source.startsWith("Learned")) state.source else "Found via ${state.source}") + if (state.isFallback) ", as a fallback" else "",
                     style = MaterialTheme.typography.bodySmall, color = EqifyTheme.colors.textMuted)
             }
         }
@@ -419,6 +419,8 @@ private fun LiveCurve(gains: List<Float>, active: Boolean, modifier: Modifier = 
 }
 
 // ── Sound: EQ master, headphone correction, bass ──────────────────────
+
+private const val NO_HEADPHONES = "No headphones chosen"
 
 @Composable
 private fun SoundCard(
@@ -478,7 +480,8 @@ private fun SoundCard(
         val status = headphoneStatus(correctionStatus, headphoneName)
         SettingRow(
             title = headphoneName,
-            subtitle = status?.detail ?: "Headphone correction",
+            subtitle = status?.detail ?: if (headphoneName == NO_HEADPHONES) "Tap to pick a model and get its correction"
+                else "Headphone correction",
             icon = EqIcons.Headphones,
             onClick = onHeadphoneClick,
             modifier = Modifier.semantics { contentDescription = "Headphones: $headphoneName. Change headphones" },

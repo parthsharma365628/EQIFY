@@ -175,7 +175,7 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     val selectedHeadphone: Flow<String> = pref { prefs ->
-        prefs[Keys.SELECTED_HEADPHONE] ?: "Sony WH-1000XM5"
+        prefs[Keys.SELECTED_HEADPHONE].orEmpty()
     }
 
     val headphoneCorrectionSelection: Flow<HeadphoneCorrectionSelection> = pref { prefs ->
@@ -183,9 +183,9 @@ class UserPreferencesRepository(private val context: Context) {
             "custom" -> prefs[Keys.CUSTOM_CORRECTION_ID]?.takeIf { it.isNotBlank() }
                 ?.let { HeadphoneCorrectionSelection.Custom(it) } ?: HeadphoneCorrectionSelection.None
             "none" -> HeadphoneCorrectionSelection.None
-            else -> HeadphoneCorrectionSelection.Dataset(
-                prefs[Keys.SELECTED_HEADPHONE] ?: "Sony WH-1000XM5"
-            )
+            // Nobody has chosen yet: no correction, never some default model's.
+            else -> prefs[Keys.SELECTED_HEADPHONE]?.takeIf { it.isNotBlank() }
+                ?.let { HeadphoneCorrectionSelection.Dataset(it) } ?: HeadphoneCorrectionSelection.None
         }
     }
 

@@ -104,7 +104,7 @@ fun SettingRow(
         else -> c.textPrimary
     }
     Row(
-        modifier
+        modifier.findable(title, subtitle)
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)

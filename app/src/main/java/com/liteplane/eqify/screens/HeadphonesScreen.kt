@@ -50,7 +50,8 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
     val customProfiles = customProfilesRepository.profiles
     val correctionSelection = repository.headphoneCorrectionSelection
         .stateIn(viewModelScope, SharingStarted.Eagerly,
-            HeadphoneCorrectionSelection.Dataset(NowPlayingState.selectedHeadphone.value))
+            NowPlayingState.selectedHeadphone.value.let {
+                if (it.isBlank()) HeadphoneCorrectionSelection.None else HeadphoneCorrectionSelection.Dataset(it) })
     private val _importMessage = MutableStateFlow<String?>(customProfilesRepository.loadError.value)
     val importMessage = _importMessage.asStateFlow()
 
@@ -68,7 +69,10 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
 
     private val _localSelectedHeadphone = MutableStateFlow(NowPlayingState.selectedHeadphone.value)
     val localSelectedHeadphone: StateFlow<String> = _localSelectedHeadphone.asStateFlow()
-    private var pendingDatasetSelection = false
+    private val _pendingSelection = MutableStateFlow(false)
+    /** A model is tapped but Done isn't yet. */
+    val pendingSelection: StateFlow<Boolean> = _pendingSelection.asStateFlow()
+    private var pendingDatasetSelection by _pendingSelection::value
 
     val searchQuery = MutableStateFlow("")
 
@@ -107,7 +111,7 @@ class HeadphonesViewModel(application: Application) : AndroidViewModel(applicati
             _errorMessage.value = if (_results.value.isEmpty()) {
                 e.message ?: "Headphone database unavailable"
             } else {
-                "Offline favorites"
+                "Offline favourites"
             }
         } finally {
             _isLoading.value = false
@@ -334,6 +338,7 @@ fun HeadphonesScreen(
     val isLoading by vm.isLoading.collectAsState()
     val errorMessage by vm.errorMessage.collectAsState()
     val localSelectedHeadphone by vm.localSelectedHeadphone.collectAsState()
+    val pendingSelection by vm.pendingSelection.collectAsState()
     val searchQuery by vm.searchQuery.collectAsState()
     val showCustomDialog by vm.showCustomDialog.collectAsState()
     val correctionStatus by EqState.headphoneCorrectionStatus.collectAsState()
@@ -492,8 +497,18 @@ fun HeadphonesScreen(
                 }
                 item(key = "selected") {
                     SelectedHeadphoneCard(
-                        if (selection == HeadphoneCorrectionSelection.None) "No correction" else localSelectedHeadphone,
-                        correctionStatus, correctionGains.toList(), correctionStrength, vm::setCorrectionStrength)
+                        when {
+                            pendingSelection -> localSelectedHeadphone
+                            selection is HeadphoneCorrectionSelection.Dataset -> localSelectedHeadphone
+                            // The chip says "Imported", so the name must be the import's.
+                            selection is HeadphoneCorrectionSelection.Custom ->
+                                customProfiles.firstOrNull { it.id == (selection as HeadphoneCorrectionSelection.Custom).profileId }
+                                    ?.displayName ?: "Imported correction"
+                            else -> "No correction"
+                        },
+                        // "It returns when these headphones reconnect" makes no sense without a correction.
+                        if (selection == HeadphoneCorrectionSelection.None && !pendingSelection) HeadphoneCorrectionStatus.Idle else correctionStatus,
+                        correctionGains.toList(), correctionStrength, vm::setCorrectionStrength)
                 }
                 item(key = "noCorrection") {
                     val noneSelected = selection == HeadphoneCorrectionSelection.None
@@ -518,9 +533,9 @@ fun HeadphonesScreen(
                 importMessage?.let { message ->
                     item(key = "importMessage") { StatusBanner(message, StatusKind.NEUTRAL, Modifier.animateItem()) }
                 }
-                if (errorMessage == "Offline favorites") {
+                if (errorMessage == "Offline favourites") {
                     item(key = "offline") {
-                        StatusBanner("Can't reach the headphone database. Showing your saved favorites.", StatusKind.WARNING,
+                        StatusBanner("Can't reach the headphone database. Showing your saved favourites.", StatusKind.WARNING,
                             Modifier.animateItem(), actionLabel = "Retry", onAction = { vm.retry() })
                     }
                 }
@@ -545,7 +560,7 @@ fun HeadphonesScreen(
                 }
 
                 item(key = "catalogHeader") {
-                    SectionHeader(if (searchQuery.isBlank()) "Favorites and catalog" else "Results",
+                    SectionHeader(if (searchQuery.isBlank()) "Favourites and catalogue" else "Results",
                         modifier = Modifier.padding(top = EqSpacing.s))
                 }
                 when {
@@ -753,7 +768,7 @@ fun HeadphoneListItem(
             trailing = {
                 IconAction(
                     icon = if (isFavorite) EqIcons.Star else EqIcons.StarOutline,
-                    contentDescription = if (isFavorite) "Remove $name from favorites" else "Add $name to favorites",
+                    contentDescription = if (isFavorite) "Remove $name from favourites" else "Add $name to favourites",
                     onClick = onFavoriteClick,
                     tint = if (isFavorite) c.textPrimary else c.textMuted
                 )

@@ -2,9 +2,9 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.10.0-beta** (versionCode 23).
+Last updated: 2026-12-31, **0.11.0-beta** (versionCode 24).
 
-0.10.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+0.11.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
 backup round trip and song detection were tested there too. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
@@ -24,6 +24,8 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| What's changing your sound | 0.11.0 | Built | First row under Settings → Sound: lists what is on, each with "Turn off" (`ActiveSound.kt`). **Unit-tested and run in a simulator; not device-tested.** |
+| No headphones until chosen | 0.11.0 | Built | A new install no longer assumes a Sony model or its correction. **Run in a simulator; not device-tested.** |
 | Overall tone | 0.10.0 | Built | Settings → Sound: warmer or brighter on top of every preset (`ToneTilt.kt`), neutral by default. **Unit-tested and run in a simulator; not device-tested.** |
 | Mix two presets | 0.10.0 | Built | A "Mix" side in Compare presets: the halfway point, ready to save. **Unit-tested and run in a simulator; not device-tested.** |
 | Favourites on Home | 0.10.0 | Built | Starred presets as buttons under Auto EQ; hidden with no stars. **Run in a simulator; not device-tested.** |
@@ -107,6 +109,7 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Search in Settings | 0.11.0 | Built | Finds rows by name, description or other words, and scrolls to them. **Unit-tested and run in a simulator; not device-tested.** |
 | Onboarding tour | 0.4 | **Emulator-checked** (2026-11-27) | Three pages, then the permission steps; replay from Settings. |
 | Landscape and tablet layout | 0.4 | Built | Navigation rail at 600 dp+; side-by-side EQ in landscape. |
 | Themes | 0.1 | Device-validated | |

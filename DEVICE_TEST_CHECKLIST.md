@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.10.0)
+# Device test checklist (0.5.1 to 0.11.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -105,6 +105,12 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Set it back to neutral. The sound is the same as before.
 - [ ] Star two presets. They appear on Home, and tapping one changes the sound.
 - [ ] EQ screen menu → Compare presets → pick one → Mix → Use the mix. The sliders show the halfway sound. Save it.
+
+## 21. Settings search, what's on, fixes (0.11.0)
+- [ ] Settings → search → type "treble" → Overall tone. Settings scrolls to it.
+- [ ] Turn on bass boost and overall tone, then open Settings → Sound → What's changing your sound. Turn each one off there.
+- [ ] On a new install, Home says "No headphones chosen". Connect headphones EQify doesn't know: no correction is used until you pick one.
+- [ ] Rename one of your presets after moving a slider, then tap Undo. The new name stays.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

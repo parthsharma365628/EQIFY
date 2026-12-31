@@ -302,6 +302,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val listeningDose = repository.listeningDose
     val limiterStatusForBalance = EqEngine.limiterDiagnosticStatus
     fun setBalance(value: Float) { viewModelScope.launch { repository.setBalance(value) } }
+    /** "Turn off" in What's changing your sound (FEATURES_BATCH20_PLAN.md B). */
+    fun turnOff(what: ActiveSound.Off) {
+        when (what) {
+            ActiveSound.Off.BASS -> viewModelScope.launch { DeviceSoundCoordinator.setBass(0f) }
+            ActiveSound.Off.TONE -> setToneTilt(0f)
+            ActiveSound.Off.LOUDNESS -> setLoudnessCompensation(false)
+            ActiveSound.Off.NIGHT -> setNightMode(NightModeSetting.OFF)
+            ActiveSound.Off.BALANCE -> setBalance(0f)
+            ActiveSound.Off.MONO -> setForceMono(false)
+            ActiveSound.Off.VOLUME_LIMIT -> setVolumeCapEnabled(false)
+            ActiveSound.Off.QUIET_HOURS -> setQuietHoursEnabled(false)
+        }
+    }
     fun setHaptics(enabled: Boolean) { viewModelScope.launch { repository.setHaptics(enabled) } }
     fun setMiniSpectrum(enabled: Boolean) { viewModelScope.launch { repository.setMiniSpectrum(enabled) } }
     fun setDeviceVolumeMemory(enabled: Boolean) { viewModelScope.launch { repository.setDeviceVolumeMemory(enabled) } }

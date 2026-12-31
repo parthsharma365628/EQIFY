@@ -850,7 +850,8 @@ class EqProcessingService : Service() {
                 }
                 lastAutoSnapshot = nextSnapshot
 
-                val hpShort = pipe.headphone.split(" ").takeLast(2).joinToString(" ")
+                val hpShort = if (pipe.correctionSelection == HeadphoneCorrectionSelection.None) ""
+                    else pipe.headphone.split(" ").takeLast(2).joinToString(" ")
                 updateNotification(listOf(displayName, bassTag, hpShort).filter { it.isNotBlank() }.joinToString(", "))
                 if (!pipe.manualOverride && displayName != lastLoggedTone) {
                     lastLoggedTone = displayName
