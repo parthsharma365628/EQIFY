@@ -1,5 +1,6 @@
 package com.liteplane.eqify
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -375,6 +376,7 @@ object EqEngine {
         ))
     }
 
+    @RequiresApi(Build.VERSION_CODES.P)
     private fun logLimiterReadback(processor: DynamicsProcessing) {
         try {
             for (channel in 0 until processor.channelCount) {
@@ -467,6 +469,7 @@ object EqEngine {
             dynamicsProcessor != null
     }
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     internal fun writeOrbitGains(epoch: Long, gains: OrbitSweep.Gains): Boolean {
         if (epoch != orbitAttachmentEpoch()) return false
         val processor = dynamicsProcessor ?: return false
@@ -483,6 +486,7 @@ object EqEngine {
         }
     }
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     internal fun resetOrbitGains() {
         if (!orbitGainsDirty) return
         val processor = dynamicsProcessor ?: return
@@ -509,6 +513,7 @@ object EqEngine {
     /** True when balance can be heard: the processor exists and is enabled. */
     fun isBalanceAvailable(): Boolean = dynamicsProcessor != null && _limiterDiagnosticStatus.value.enabled
 
+    @SuppressLint("NewApi") // dynamicsProcessor is only ever set on Android 9+
     private fun writeBalance() {
         if (orbitGainsDirty) return      // Orbit's next write already includes the balance
         val processor = dynamicsProcessor ?: return

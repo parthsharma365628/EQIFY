@@ -217,7 +217,7 @@ object ParametricEqImporter {
     fun looksParametric(text: String): Boolean = LINE.containsMatchIn(text)
 
     fun parse(text: String): List<Filter> {
-        val lines = text.removePrefix("﻿").lineSequence().map { it.trim().replace('−', '-') }
+        val lines = text.removePrefix("\uFEFF").lineSequence().map { it.trim().replace('−', '-') }
             .filter { it.isNotEmpty() }.toList()
         val filters = mutableListOf<Filter>()
         lines.forEachIndexed { i, line ->

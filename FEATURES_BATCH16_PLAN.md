@@ -29,6 +29,12 @@ Chosen 2026-12-31. Target: **0.7.1-beta** (versionCode 19). Reliability and acce
 
 Robolectric, Android 8, 12, 14 and 15, with the real service. Kept outside the repository because they need extra downloads. No fault found in the widgets, tiles, automation or backup.
 
+## D. Release build and lint
+
+- Both shrunk release builds (phone and watch) compile.
+- Sentry 7.14.0 → 7.22.6: its old native library wasn't aligned for phones with 16 KB memory pages. No new permissions. Crash capture itself still needs a device check.
+- Lint has no errors now. The 15 "needs API 28" reports were false alarms: the effect is only created on Android 9+.
+
 ## Privacy
 
 EQify now ignores more notifications than before. Nothing new leaves the phone.
@@ -39,4 +45,5 @@ EQify now ignores more notifications than before. Nothing new leaves the phone.
 
 | Date | Who | Change | Why |
 |---|---|---|---|
-| 2026-12-31 | Planner | Built as 0.7.1-beta. Not yet checked on a phone. | — |
+| 2026-12-31 | Planner | Added section D after the first commit. | Nobody had built the release version since 0.5. |
+| 2026-12-31 | Planner | Built as 0.7.1-beta. 313 unit tests pass. Not yet checked on a phone. | — |

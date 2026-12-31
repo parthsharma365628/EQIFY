@@ -74,7 +74,7 @@ object EqProfileCodec {
     /** Parses a code, text containing a code, or plain JSON. Throws [ProfileShareException]. */
     fun decode(input: String): SharedEqProfile {
         if (input.length > MAX_INPUT_CHARS) fail(ProfileShareException.Reason.TOO_LARGE, "This profile is too large.")
-        val raw = input.removePrefix("﻿").trim()
+        val raw = input.removePrefix("\uFEFF").trim()
         // A link re-encoded by another app may carry "EQIFY1%3A"; Base64-URL itself needs no escaping.
         val text = if (raw.contains(PREFIX)) raw else raw.replace(encodedPrefix, PREFIX)
         val json: String = when {
