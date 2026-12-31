@@ -491,7 +491,7 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
 
-## 0.7.2 to 0.11.0
+## 0.7.2 to 0.12.0
 
 - A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
 - Tone previews (Tune by ear, Compare presets) go through `EqScreenViewModel.previewing`; add any new preview there, so the sliders and preset name don't follow it.
@@ -500,6 +500,8 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - A new feature that changes the sound or volume gets an entry in `ActiveSound`.
 - The selected headphone is blank until one is chosen. Never use a real model as a default.
 - The sleep timer keeps audio focus until `isMusicActive` is false or `PAUSE_WAIT_MS` passes. Players can take seconds to stop.
+- A feature users can see gets a `WhatsNew.ITEMS` entry with its versionCode, newest first.
+- Simulator tests: `AndroidViewModel` keeps the first test's `Application` for the whole run. A test that needs app-level stores in a view model must run on its own.
 - Undo snapshots hold preset names, so a rename or delete must also update `undoStack`.
 - `EqState.extraLayer` (loudness compensation plus overall tone) is the layer both EQ paths add after bass. A new always-on tone layer belongs there. Never put it in the slider values.
 - `setConnectVolume` in the service is the one place that sets volume when an output connects.

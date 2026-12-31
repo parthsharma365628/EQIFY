@@ -577,6 +577,12 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
 
     // ── Reset a customised built-in ───────────────────────────────────
 
+    val customGains = repository.customPresetGains.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** "More bass, less mids" under a preset's name (Batch 21 C). */
+    fun describePreset(name: String, overrides: Map<String, List<Float>>, custom: Map<String, List<Float>>): String? =
+        (custom[name] ?: EqProfileManager.effectiveGains(name, overrides)?.toList())?.let(SoundLayers::plain)?.takeIf { it.isNotEmpty() }
+
     fun isCustomised(name: String) = genreOverrides.value.containsKey(name)
 
     fun resetToDefault(name: String) {
@@ -967,6 +973,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val customPresets     by vm.customPresetNames.collectAsState()
     val hasUnsavedChanges by vm.hasUnsavedChanges.collectAsState()
     val canUndo           by vm.canUndo.collectAsState()
+    val customGains       by vm.customGains.collectAsState()
     val genreOverrides    by vm.genreOverrides.collectAsState()
     val genreStrengthNote by vm.genreStrengthNote.collectAsState()
     val deviceSourceLabel by vm.deviceSourceLabel.collectAsState()
@@ -1025,7 +1032,8 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
         onNewProfile = { vm.openNewProfile() }, onDismiss = { vm.closePresetPicker() },
         onShare = { vm.openShare(it) }, onImport = { vm.openImport() },
         customised = genreOverrides.keys, onResetToDefault = { vm.resetToDefault(it) },
-        favorites = favorites, onToggleFavorite = vm::toggleFavorite, onMoveFavorite = vm::moveFavorite
+        favorites = favorites, onToggleFavorite = vm::toggleFavorite, onMoveFavorite = vm::moveFavorite,
+        describe = { vm.describePreset(it, genreOverrides, customGains) }
     )
 
     // ── Profile sharing ───────────────────────────────────────────────
@@ -1591,7 +1599,8 @@ fun PresetPickerDialog(
     onShare: (String) -> Unit = {}, onImport: () -> Unit = {},
     customised: Set<String> = emptySet(), onResetToDefault: (String) -> Unit = {},
     favorites: List<String> = emptyList(), onToggleFavorite: (String) -> Unit = {},
-    onMoveFavorite: (String, Boolean) -> Unit = { _, _ -> }
+    onMoveFavorite: (String, Boolean) -> Unit = { _, _ -> },
+    describe: (String) -> String? = { null }
 ) {
     EqSheet(
         title = "EQ presets",
@@ -1624,6 +1633,7 @@ fun PresetPickerDialog(
                     if (i > 0) HorizontalDivider(color = EqifyTheme.colors.outline)
                     PresetRow(name, name == activePreset, isCustom = true, onSelect = { onSelect(name) },
                         onDelete = { onDelete(name) }, onRename = { onRename(name) }, onShare = { onShare(name) },
+                        subtitle = describe(name),
                         favorite = isFav(name), onToggleFavorite = { onToggleFavorite(name) })
                 }
             }
@@ -1635,7 +1645,7 @@ fun PresetPickerDialog(
                 val isCustomised = name in customised
                 PresetRow(name, name == activePreset, isCustom = false, onSelect = { onSelect(name) },
                     onDelete = {}, onShare = { onShare(name) },
-                    subtitle = if (isCustomised) "Customised" else null,
+                    subtitle = listOfNotNull("Customised".takeIf { isCustomised }, describe(name)).joinToString(". "),
                     onResetToDefault = if (isCustomised) ({ onResetToDefault(name) }) else null,
                     favorite = isFav(name), onToggleFavorite = { onToggleFavorite(name) })
             }

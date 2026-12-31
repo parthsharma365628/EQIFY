@@ -39,6 +39,7 @@ object SettingsSearch {
         "About your data" to "privacy internet",
         "Check EQify" to "problem not working help broken battery",
         "Send feedback" to "bug report contact support help",
+        "What's new" to "changes features release notes",
         "Check for updates" to "new version",
         "Show the tour again" to "help tutorial onboarding intro"
     )

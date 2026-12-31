@@ -656,10 +656,11 @@ class EqProcessingService : Service() {
                         EqState.levelMatchActive
                     ) { b, s, loud, match -> Triple(b, s, loud) to match },
                     repository.smoothEqTransitions,
-                    combine(HeadphoneDetector.correctionSuppressed, repository.correctionStrength) { off, s -> off to s }
+                    combine(HeadphoneDetector.correctionSuppressed, repository.correctionStrength,
+                        EqState.correctionMuted) { off, s, muted -> Triple(off, s, muted) }
                 ) { l, m, bsm, smooth, hp ->
                     val bs = bsm.first
-                    AudioSettingsState(l, m, bs.first, smooth, hp.first, bs.second, bs.third, bsm.second, hp.second)
+                    AudioSettingsState(l, m, bs.first, smooth, hp.first, bs.second, bs.third, bsm.second, hp.second, hp.third)
                 },
                 combine(
                     // Precedence below the manual path: device preset, app preset, then genre.
@@ -693,6 +694,7 @@ class EqProcessingService : Service() {
                     smoothTransitions = t2.smoothTransitions,
                     correctionSuppressed = t2.correctionSuppressed,
                     correctionStrength = t2.correctionStrength,
+                    correctionMuted = t2.correctionMuted,
                     genreStrength = t2.genreStrength,
                     loudness      = t2.loudness,
                     levelMatch    = t2.levelMatch,
@@ -777,7 +779,7 @@ class EqProcessingService : Service() {
                     }
                 }
                 // Every later step, the manual path included, uses the scaled values.
-                val hpCorrection = CorrectionStrength.apply(fullCorrection, pipe.correctionStrength)
+                val hpCorrection = if (pipe.correctionMuted) FloatArray(8) else CorrectionStrength.apply(fullCorrection, pipe.correctionStrength)
                 EqState.updateHeadphoneCorrection(fullCorrection, hpCorrection)
 
                 // A song corrected to one of the user's presets uses that preset's
@@ -930,6 +932,7 @@ class EqProcessingService : Service() {
         val genreOverrides: Map<String, List<Float>> = emptyMap(),
         val correctionSuppressed: Boolean = false,
         val correctionStrength: Float = CorrectionStrength.DEFAULT,
+        val correctionMuted: Boolean = false,
         val genreStrength: Float = GenreStrength.DEFAULT,
         /** A preset that replaces genre: the device's, else the playing app's (FEATURES_BATCH9_PLAN.md). */
         val fixedPreset: String? = null,
@@ -965,7 +968,8 @@ class EqProcessingService : Service() {
         val genreStrength: Float,
         val loudness: List<Float>,
         val levelMatch: Boolean,
-        val correctionStrength: Float
+        val correctionStrength: Float,
+        val correctionMuted: Boolean
     )
 
     private data class AutoSnapshot(
@@ -986,11 +990,12 @@ class EqProcessingService : Service() {
         val fixedPreset: String?,
         val loudness: List<Float>,
         val levelMatch: Boolean,
+        val correctionMuted: Boolean,
         val outputGains: FloatArray
     ) {
         fun requiresSnap(pipe: EqPipe): Boolean =
             enabled != pipe.enabled || bypassed != pipe.bypassed ||
-                bassBoost != pipe.bassBoost || loudness != pipe.loudness || levelMatch != pipe.levelMatch || mono != pipe.mono ||
+                bassBoost != pipe.bassBoost || loudness != pipe.loudness || levelMatch != pipe.levelMatch || correctionMuted != pipe.correctionMuted || mono != pipe.mono ||
                 outputProtectionMode != pipe.outputProtectionMode ||
                 smoothTransitions != pipe.smoothTransitions ||
                 autoGenre != pipe.autoGenre || fixedPreset != pipe.fixedPreset ||
@@ -1008,7 +1013,7 @@ class EqProcessingService : Service() {
                 pipe.baseToneGains.copyOf(), pipe.toneName, pipe.autoGenre,
                 pipe.manualOverride, pipe.enabled, pipe.bypassed, pipe.bassBoost,
                 pipe.mono, pipe.outputProtectionMode, pipe.smoothTransitions,
-                pipe.genreStrength, pipe.fixedPreset, pipe.loudness, pipe.levelMatch, output.copyOf()
+                pipe.genreStrength, pipe.fixedPreset, pipe.loudness, pipe.levelMatch, pipe.correctionMuted, output.copyOf()
             )
         }
     }

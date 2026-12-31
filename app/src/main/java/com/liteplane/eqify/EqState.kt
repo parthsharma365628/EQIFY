@@ -127,6 +127,11 @@ object EqState {
     fun setVolumeAwareBass(enabled: Boolean)    { volumeAwareBass = enabled; recomputeVolumeFeatures() }
     fun setLoudnessCompensation(enabled: Boolean) { loudnessCompensation = enabled; recomputeVolumeFeatures() }
     // A/B level match (FEATURES_BATCH4_PLAN.md S1): on only while the EQ screen compares.
+    /** Headphones screen, while comparing: the correction is left out, nothing is saved (Batch 21 B). */
+    private val _correctionMuted = MutableStateFlow(false)
+    val correctionMuted = _correctionMuted.asStateFlow()
+    fun setCorrectionMuted(muted: Boolean) { _correctionMuted.value = muted }
+
     private val _levelMatchActive = MutableStateFlow(false)
     val levelMatchActive = _levelMatchActive.asStateFlow()
     fun setLevelMatchActive(active: Boolean) { _levelMatchActive.value = active }

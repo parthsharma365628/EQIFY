@@ -347,6 +347,12 @@ fun HeadphonesScreen(
     val customProfiles by vm.customProfiles.collectAsState()
     val selection by vm.correctionSelection.collectAsState()
     val correctionStrength by vm.correctionStrength.collectAsState()
+    // Comparing with and without the correction (FEATURES_BATCH21_PLAN.md B). Leaving always ends it.
+    var comparing by remember { mutableStateOf(false) }
+    val muted by EqState.correctionMuted.collectAsState()
+    DisposableEffect(Unit) {
+        onDispose { if (comparing) { EqState.setCorrectionMuted(false); EqState.setLevelMatchActive(false) } }
+    }
     val importMessage by vm.importMessage.collectAsState()
     var renameProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
     var deleteProfile by remember { mutableStateOf<CustomEqProfile?>(null) }
@@ -508,7 +514,13 @@ fun HeadphonesScreen(
                         },
                         // "It returns when these headphones reconnect" makes no sense without a correction.
                         if (selection == HeadphoneCorrectionSelection.None && !pendingSelection) HeadphoneCorrectionStatus.Idle else correctionStatus,
-                        correctionGains.toList(), correctionStrength, vm::setCorrectionStrength)
+                        if (muted) CorrectionStrength.apply(EqState.fullHeadphoneCorrection.toFloatArray(), correctionStrength).toList()
+                            else correctionGains.toList(), correctionStrength, vm::setCorrectionStrength,
+                        comparing = comparing, muted = muted, onCompare = { on ->
+                            comparing = on
+                            EqState.setCorrectionMuted(false)
+                            EqState.setLevelMatchActive(on)
+                        })
                 }
                 item(key = "noCorrection") {
                     val noneSelected = selection == HeadphoneCorrectionSelection.None
@@ -631,7 +643,8 @@ private fun correctionUi(status: HeadphoneCorrectionStatus, name: String): Corre
 @Composable
 private fun SelectedHeadphoneCard(
     name: String, status: HeadphoneCorrectionStatus, correction: List<Float> = emptyList(),
-    strength: Float = CorrectionStrength.DEFAULT, onStrength: (Float) -> Unit = {}
+    strength: Float = CorrectionStrength.DEFAULT, onStrength: (Float) -> Unit = {},
+    comparing: Boolean = false, muted: Boolean = false, onCompare: (Boolean) -> Unit = {}
 ) {
     val c = EqifyTheme.colors
     val ui = correctionUi(status, name)
@@ -664,7 +677,18 @@ private fun SelectedHeadphoneCard(
             )
             Text(summary, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             Spacer(Modifier.height(EqSpacing.m))
-            CorrectionStrengthControl(strength, onStrength)
+            if (comparing) {
+                SegmentedToggle(
+                    options = listOf(false, true), selected = muted, onSelect = EqState::setCorrectionMuted,
+                    label = { if (it) "Without" else "With correction" }, modifier = Modifier.fillMaxWidth()
+                )
+                Text("Both play at the same loudness. Nothing is saved.",
+                    style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                TextAction("Stop comparing", { onCompare(false) })
+            } else {
+                CorrectionStrengthControl(strength, onStrength)
+                TextAction("Compare with and without", { onCompare(true) }, icon = EqIcons.Play)
+            }
         }
     }
 }

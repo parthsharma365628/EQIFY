@@ -132,6 +132,8 @@ class UserPreferencesRepository(private val context: Context) {
         val DEVICE_VOLUMES        = stringPreferencesKey("device_volumes")
         val INDIAN_GENRES         = booleanPreferencesKey("indian_genres")
         val GENTLE_START          = booleanPreferencesKey("gentle_start")
+        // Belongs to this install, so it is never in a backup.
+        val WHATS_NEW_SEEN        = intPreferencesKey("whats_new_seen")
         val TONE_TILT             = floatPreferencesKey("tone_tilt")
         val SLEEP_FADE            = stringPreferencesKey("sleep_fade")
         // Folder access belongs to this phone, so these are never in a backup.
@@ -683,6 +685,9 @@ class UserPreferencesRepository(private val context: Context) {
     // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
     val indianGenres: Flow<Boolean> = pref { it[Keys.INDIAN_GENRES] ?: false }
     suspend fun setIndianGenres(enabled: Boolean) { context.dataStore.edit { it[Keys.INDIAN_GENRES] = enabled } }
+    /** The versionCode whose news the user has seen; null before EQify ever saved one. */
+    val whatsNewSeen: Flow<Int?> = pref { it[Keys.WHATS_NEW_SEEN] }
+    suspend fun setWhatsNewSeen(versionCode: Int) { context.dataStore.edit { it[Keys.WHATS_NEW_SEEN] = versionCode } }
     val toneTilt: Flow<Float> = pref { ToneTilt.normalise(it[Keys.TONE_TILT]) }
     suspend fun setToneTilt(value: Float) { context.dataStore.edit { it[Keys.TONE_TILT] = ToneTilt.normalise(value) } }
     val gentleStart: Flow<Boolean> = pref { it[Keys.GENTLE_START] ?: false }

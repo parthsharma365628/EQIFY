@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.11.1)
+# Device test checklist (0.5.1 to 0.12.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -112,6 +112,11 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] On a new install, Home says "No headphones chosen". Connect headphones EQify doesn't know: no correction is used until you pick one.
 - [ ] Let a 15-minute sleep timer run out while music plays (0.11.1). The music pauses, and the volume goes back to where it was.
 - [ ] Rename one of your presets after moving a slider, then tap Undo. The new name stays.
+
+## 22. What's new, compare correction, preset words (0.12.0)
+- [ ] Update over an older version. Home says "EQify was updated". What's new opens a list, and the banner doesn't come back.
+- [ ] With a headphone correction in use and music playing: Headphones → Compare with and without. The two sound different but about equally loud. Leave the screen: the correction is back.
+- [ ] EQ screen → preset list: the words under each preset make sense.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

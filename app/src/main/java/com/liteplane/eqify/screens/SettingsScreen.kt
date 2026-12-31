@@ -99,6 +99,8 @@ fun SettingsScreen(
     val soundPreset by EqState.activePresetName.collectAsState()
     val soundBass by EqState.bassBoostLevel.collectAsState()
     val soundCorrection by EqState.currentHeadphoneCorrection.collectAsState()
+    var showWhatsNew by remember { mutableStateOf(false) }
+    if (showWhatsNew) WhatsNewSheet(WhatsNew.since(0), onDismiss = { showWhatsNew = false })
     var showActiveSound by remember { mutableStateOf(false) }
     val activeSound = ActiveSound.items(ActiveSound.Facts(
         eqOn = isEqEnabled, preset = soundPreset, bassDb = soundBass, toneTilt = toneTilt,
@@ -762,6 +764,14 @@ fun SettingsScreen(
             Group("About") {
                 SettingRow(title = "Version", icon = EqIcons.Info,
                     trailing = { Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.labelLarge, color = c.textMuted) })
+                RowDivider()
+                SettingRow(
+                    title = "What's new",
+                    subtitle = "The latest additions, and where to find them",
+                    icon = EqIcons.Info,
+                    onClick = { showWhatsNew = true },
+                    trailing = { EqIcon(EqIcons.Expand, null, size = 20.dp) }
+                )
                 RowDivider()
                 val available = (updateStatus as? UpdateChecker.Status.Available)?.release ?: latestRelease
                 SettingRow(

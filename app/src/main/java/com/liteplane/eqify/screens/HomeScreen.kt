@@ -88,6 +88,10 @@ fun HomeScreen(
     val effective = deviceSound.effective
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    val whatsNew by viewModel.whatsNew.collectAsState()
+    var showWhatsNew by remember { mutableStateOf(false) }
+    if (showWhatsNew) WhatsNewSheet(whatsNew, onDismiss = { showWhatsNew = false; viewModel.dismissWhatsNew() })
+
     correctionTarget?.let { (title, artist) ->
         GenreCorrectionSheet(title, artist, viewModel.correctionGenres, customPresets,
             onSelect = { genre -> viewModel.correctGenre(title, artist, genre); correctionTarget = null },
@@ -145,6 +149,11 @@ fun HomeScreen(
         }
         correctionMessage?.let {
             StatusBanner(it, StatusKind.ERROR, gutter, onDismiss = viewModel::dismissCorrectionMessage)
+        }
+        if (whatsNew.isNotEmpty() && updateBanner == null) {
+            StatusBanner("EQify was updated.", StatusKind.ACTIVE, gutter,
+                actionLabel = "What's new", onAction = { showWhatsNew = true },
+                onDismiss = viewModel::dismissWhatsNew)
         }
         updateBanner?.let { release ->
             StatusBanner(
@@ -419,6 +428,15 @@ private fun LiveCurve(gains: List<Float>, active: Boolean, modifier: Modifier = 
 }
 
 // ── Sound: EQ master, headphone correction, bass ──────────────────────
+
+/** Also opened from Settings, About. */
+@Composable
+internal fun WhatsNewSheet(items: List<WhatsNew.Item>, onDismiss: () -> Unit) {
+    EqSheet(title = "What's new", subtitle = "The latest additions, and where to find them.", onDismiss = onDismiss,
+        actions = { PrimaryButton("Done", onDismiss) }) {
+        items.forEach { SettingRow(title = it.title, subtitle = it.detail) }
+    }
+}
 
 private const val NO_HEADPHONES = "No headphones chosen"
 
