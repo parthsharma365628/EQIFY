@@ -491,11 +491,12 @@ Audio effects vary by Android version, manufacturer, playback app, and session r
 - DeviceChoice.NoCorrection (stored as `off`) means these are headphones but apply no correction. It calls `selectNoCorrection()` and never sets `correctionSuppressed`, so safe listening and Orbit still count it.
 - The suppression rule lives in `CorrectionRules.isSuppressed` (pure, tested). Keep both choices separate.
 
-## 0.7.2 to 0.9.0
+## 0.7.2 to 0.10.0
 
 - A StateFlow drops a value equal to the last one. State that must refresh outside surfaces over time needs a field that changes, like `SleepTimer.State.Counting.left`.
 - Tone previews (Tune by ear, Compare presets) go through `EqScreenViewModel.previewing`; add any new preview there, so the sliders and preset name don't follow it.
 - Adding a built-in preset: `migrateLegacyCustomPresets` renames a user preset with the same name, and everything that points at it. Genres only for the Indian setting belong in `IndianGenres.NAMES`, which automatic detection skips while the setting is off.
+- `EqState.extraLayer` (loudness compensation plus overall tone) is the layer both EQ paths add after bass. A new always-on tone layer belongs there. Never put it in the slider values.
 - `setConnectVolume` in the service is the one place that sets volume when an output connects.
 - `AutoBackupRules.toDelete` is the only thing that picks files to delete in the user's folder. Keep its name pattern strict.
 - Lint has no errors for phone or watch; run `lintDebug` before a release and keep it that way.

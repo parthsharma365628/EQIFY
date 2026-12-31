@@ -174,6 +174,10 @@ object EqProfileManager {
         return supportedProfileForGenres(listOf(match.primaryGenreName.orEmpty()), indian)
     }
 
+    /** Halfway between two tones, in 0.5 dB steps like the sliders show. */
+    fun mix(a: List<Float>, b: List<Float>): List<Float> =
+        a.zip(b) { x, y -> Math.round((x + y)) / 2f }
+
     fun combineGains(
         toneGains: FloatArray,
         headphoneCorrection: FloatArray,

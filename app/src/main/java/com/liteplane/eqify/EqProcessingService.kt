@@ -449,6 +449,7 @@ class EqProcessingService : Service() {
                 updateNightMode()
             }
         }
+        serviceScope.launch { repository.toneTilt.collect { EqState.setToneTilt(it) } }
         serviceScope.launch { repository.sleepFade.collect { sleepFadeMs = it.ms } }
         serviceScope.launch {
             SleepTimer.state.collect {
@@ -641,10 +642,10 @@ class EqProcessingService : Service() {
                     repository.forceMono,
                     // Bass and strength are the connected device's effective values (FEATURES_NEXT_PLAN.md §4).
                     // Applied bass: eased at high volume when volume-aware bass is on (FEATURES_BATCH2_PLAN.md §1).
-                    // Loudness compensation is the next layer, before protection (FEATURES_BATCH3_PLAN.md §2).
+                    // Loudness compensation (with overall tone, Batch 19 A) is the next layer, before protection (FEATURES_BATCH3_PLAN.md §2).
                     combine(EqState.appliedBassBoost,
                         DeviceSoundCoordinator.state.map { it.effective.genreStrength }.distinctUntilChanged(),
-                        EqState.appliedLoudness,
+                        EqState.extraLayer,
                         EqState.levelMatchActive
                     ) { b, s, loud, match -> Triple(b, s, loud) to match },
                     repository.smoothEqTransitions,
@@ -888,7 +889,7 @@ class EqProcessingService : Service() {
                         EqState.currentHeadphoneCorrection.value,
                         EqState.appliedBassBoost.value
                     ),
-                    EqState.appliedLoudness.value
+                    EqState.extraLayer.value
                 )
                 if (EqState.levelMatchActive.value) finalGains = LevelMatch.apply(finalGains, LevelMatch.offset(finalGains))
                 val protectionMode = EqState.outputProtectionMode

@@ -75,6 +75,7 @@ object BackupCodec {
         "indian_genres" to Type.BOOLEAN,
         "gentle_start" to Type.BOOLEAN,
         "sleep_fade" to Type.STRING,
+        "tone_tilt" to Type.FLOAT,
         "update_auto_check" to Type.BOOLEAN,
         "selected_headphone" to Type.STRING,
         "headphone_correction_source" to Type.STRING,
@@ -242,6 +243,7 @@ object BackupCodec {
         "correction_strength" -> CorrectionStrength.normalise(value as Float)
         "volume_cap_level" -> VolumeCap.normalise(value as Float)
         "balance" -> StereoBalance.normalise(value as Float)
+        "tone_tilt" -> ToneTilt.normalise(value as Float)
         "sleep_fade" -> SleepFade.fromStorage(value as String).name
         "night_mode" -> NightModeSetting.fromStorage(value as String).name
         "safe_listening_mode" -> SafeListening.Mode.entries.firstOrNull { it.name == value }?.name

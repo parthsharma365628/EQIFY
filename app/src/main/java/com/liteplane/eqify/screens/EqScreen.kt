@@ -243,7 +243,8 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
     private var levelMatchBefore = false
 
     // ── Compare presets (Batch 17 A). Same rule: declared above init. ──
-    data class CompareUi(val current: String, val other: String?, val playingOther: Boolean)
+    enum class Side { CURRENT, MIX, OTHER }
+    data class CompareUi(val current: String, val other: String?, val playing: Side)
     private val _compare = MutableStateFlow<CompareUi?>(null)
     val compare: StateFlow<CompareUi?> = _compare.asStateFlow()
     private var compareCurrent: List<Float> = emptyList()
@@ -379,7 +380,7 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
             else EqState.activeToneGains.value).toList()
         levelMatchBefore = EqState.levelMatchActive.value
         EqState.setLevelMatchActive(true)
-        _compare.value = CompareUi(_activePreset.value, other = null, playingOther = false)
+        _compare.value = CompareUi(_activePreset.value, other = null, playing = Side.CURRENT)
     }
 
     /** Picks the preset to compare with, and plays it. */
@@ -389,30 +390,45 @@ class EqScreenViewModel(application: Application) : AndroidViewModel(application
             val gains = presetGains(name)
             val ui = _compare.value ?: return@launch
             compareOther = gains.toList()
-            _compare.value = ui.copy(other = name, playingOther = true)
+            _compare.value = ui.copy(other = name, playing = if (ui.playing == Side.MIX) Side.MIX else Side.OTHER)
             playCompared()
         }
     }
 
-    fun playCompare(other: Boolean) {
-        _compare.value = _compare.value?.copy(playingOther = other)
+    fun playCompare(side: Side) {
+        _compare.value = _compare.value?.copy(playing = side)
         playCompared()
     }
 
-    /** Ends the comparison. Only keeping the other preset changes anything. */
-    fun endCompare(keepOther: Boolean) {
+    /** Ends the comparison and keeps [use]. CURRENT changes nothing; a mix becomes unsaved changes. */
+    fun endCompare(use: Side) {
         val ui = _compare.value ?: return
         _compare.value = null
         EqState.setLevelMatchActive(levelMatchBefore)
         undo() // back to the sound before comparing
-        if (keepOther && ui.other != null) selectPreset(ui.other)
+        if (ui.other == null) return
+        when (use) {
+            Side.CURRENT -> Unit
+            Side.OTHER -> selectPreset(ui.other)
+            Side.MIX -> {
+                rememberForUndo()
+                applyAsUnsaved(comparedTone(Side.MIX), "Custom")
+                showSaveHint()
+            }
+        }
+    }
+
+    private fun comparedTone(side: Side): List<Float> = when (side) {
+        Side.CURRENT -> compareCurrent
+        Side.OTHER -> compareOther
+        Side.MIX -> EqProfileManager.mix(compareCurrent, compareOther)
     }
 
     private fun playCompared() {
         val ui = _compare.value ?: return
         if (ui.other == null) return // nothing previewed yet: the current sound just goes on
-        EqState.applyManualAdjustment((if (ui.playingOther) compareOther else compareCurrent).toFloatArray(),
-            if (ui.playingOther) ui.other else ui.current)
+        EqState.applyManualAdjustment(comparedTone(ui.playing).toFloatArray(),
+            when (ui.playing) { Side.CURRENT -> ui.current; Side.OTHER -> ui.other; Side.MIX -> "Custom" })
     }
 
     // ── Quick fixes (Batch 15 A) ──────────────────────────────────────
@@ -962,7 +978,7 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val levelMatch        by EqState.levelMatchActive.collectAsState()
     val outputGains       by EqState.activeBandGains.collectAsState()
     // Order matters: cancelling a quiz restores level match, then leaving switches it off.
-    DisposableEffect(Unit) { onDispose { vm.cancelQuiz(); vm.endCompare(false); EqState.setLevelMatchActive(false) } }
+    DisposableEffect(Unit) { onDispose { vm.cancelQuiz(); vm.endCompare(EqScreenViewModel.Side.CURRENT); EqState.setLevelMatchActive(false) } }
     val quiz              by vm.quiz.collectAsState()
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameDraft by remember { mutableStateOf("") }
@@ -1261,6 +1277,7 @@ private fun SoundLayersSheet(strength: Float?, onDismiss: () -> Unit) {
             else if (bypassed) add("Comparing with the original sound: nothing is applied right now.")
             if (SoundLayers.isFlat(correction.toList())) add("No headphone correction is active.")
             if (strength != null) add("Tone includes genre strength (${Math.round(strength * 100)}%).")
+            if (EqState.toneTilt.value != 0f) add("Total includes your overall tone (${ToneTilt.label(EqState.toneTilt.value)}).")
             add("Total is the sum after output protection, which can lower boosts to prevent clipping.")
         }
         notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
@@ -1308,25 +1325,35 @@ private fun ComparePresetsSheet(
     ui: EqScreenViewModel.CompareUi,
     presets: List<String>,
     onPick: (String) -> Unit,
-    onPlay: (Boolean) -> Unit,
-    onEnd: (Boolean) -> Unit
+    onPlay: (EqScreenViewModel.Side) -> Unit,
+    onEnd: (EqScreenViewModel.Side) -> Unit
 ) {
+    val mixing = ui.playing == EqScreenViewModel.Side.MIX
     EqSheet(
         title = "Compare presets",
         subtitle = "Both play at the same loudness, so louder doesn't win.",
-        onDismiss = { onEnd(false) },
+        onDismiss = { onEnd(EqScreenViewModel.Side.CURRENT) },
         actions = {
-            TextAction("Keep ${ui.current}", { onEnd(false) })
-            if (ui.other != null) PrimaryButton("Use ${ui.other}", { onEnd(true) })
+            TextAction("Keep ${ui.current}", { onEnd(EqScreenViewModel.Side.CURRENT) })
+            if (ui.other != null) PrimaryButton(if (mixing) "Use the mix" else "Use ${ui.other}",
+                { onEnd(if (mixing) EqScreenViewModel.Side.MIX else EqScreenViewModel.Side.OTHER) })
         }
     ) {
         if (ui.other != null) SegmentedToggle(
-            options = listOf(false, true),
-            selected = ui.playingOther,
+            options = EqScreenViewModel.Side.entries,
+            selected = ui.playing,
             onSelect = onPlay,
-            label = { if (it) ui.other else ui.current },
+            label = {
+                when (it) {
+                    EqScreenViewModel.Side.CURRENT -> ui.current
+                    EqScreenViewModel.Side.MIX -> "Mix"
+                    EqScreenViewModel.Side.OTHER -> ui.other
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
+        if (mixing) Text("Half ${ui.current}, half ${ui.other}. You can save it as a new preset.",
+            style = MaterialTheme.typography.bodySmall, color = EqifyTheme.colors.textMuted)
         Text(if (ui.other == null) "Compare ${ui.current} with:" else "Compare with another:",
             style = MaterialTheme.typography.bodyMedium, color = EqifyTheme.colors.textPrimary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(EqSpacing.s)) {

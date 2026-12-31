@@ -2,9 +2,9 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.9.0-beta** (versionCode 22).
+Last updated: 2026-12-31, **0.10.0-beta** (versionCode 23).
 
-0.9.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+0.10.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
 backup round trip and song detection were tested there too. It has no sound, so nothing
 below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
@@ -24,6 +24,9 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Overall tone | 0.10.0 | Built | Settings → Sound: warmer or brighter on top of every preset (`ToneTilt.kt`), neutral by default. **Unit-tested and run in a simulator; not device-tested.** |
+| Mix two presets | 0.10.0 | Built | A "Mix" side in Compare presets: the halfway point, ready to save. **Unit-tested and run in a simulator; not device-tested.** |
+| Favourites on Home | 0.10.0 | Built | Starred presets as buttons under Auto EQ; hidden with no stars. **Run in a simulator; not device-tested.** |
 | Indian music genres | 0.9.0 | Built | Settings → Detection, off by default: automatic EQ also uses Bollywood, Punjabi, South Indian and Indian Classical (`IndianGenres.kt`). The presets are always in the lists. **Curves not tuned by ear. Unit-tested and run in a simulator; not device-tested.** |
 | Gentle start | 0.9.0 | Built | Off by default: when headphones connect, volume above 50% drops to 50%. **Unit-tested and run in a simulator; not device-tested.** |
 | Compare presets | 0.8.0 | Built | EQ screen menu: switch between the current sound and any preset at matched loudness. **Unit-tested and run in a simulator; not device-tested.** |

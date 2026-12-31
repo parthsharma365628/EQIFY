@@ -178,6 +178,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
     val indianGenres = repository.indianGenres
     val gentleStart = repository.gentleStart
+    val toneTilt = repository.toneTilt
+    fun setToneTilt(value: Float) { viewModelScope.launch { repository.setToneTilt(value) } }
     fun setIndianGenres(enabled: Boolean) { viewModelScope.launch { repository.setIndianGenres(enabled) } }
     fun setGentleStart(enabled: Boolean) { viewModelScope.launch { repository.setGentleStart(enabled) } }
 

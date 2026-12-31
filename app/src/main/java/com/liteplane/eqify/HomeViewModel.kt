@@ -71,6 +71,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val deviceSound = DeviceSoundCoordinator.state
 
+    /** Favourites that still exist, for the row on Home (FEATURES_BATCH19_PLAN.md B). */
+    val favoritePresets = kotlinx.coroutines.flow.combine(repository.favoritePresets, repository.customPresetNames) { favs, custom ->
+        PresetFavorites.present(favs, custom + EqProfileManager.defaultProfiles.keys)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The same command as the presets widget. */
+    fun usePreset(name: String) = sendToService {
+        action = EqProcessingService.ACTION_SET_PRESET
+        putExtra(EqProcessingService.EXTRA_NAME, name)
+    }
+
     // ── Test sounds and sleep timer (FEATURES_BATCH3_PLAN.md §C, §D) ──
     val playingTone = EqTestTonePlayer.current
     val forceMono = repository.forceMono

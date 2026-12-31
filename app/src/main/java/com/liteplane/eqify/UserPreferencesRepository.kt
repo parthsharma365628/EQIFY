@@ -132,6 +132,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DEVICE_VOLUMES        = stringPreferencesKey("device_volumes")
         val INDIAN_GENRES         = booleanPreferencesKey("indian_genres")
         val GENTLE_START          = booleanPreferencesKey("gentle_start")
+        val TONE_TILT             = floatPreferencesKey("tone_tilt")
         val SLEEP_FADE            = stringPreferencesKey("sleep_fade")
         // Folder access belongs to this phone, so these are never in a backup.
         val AUTO_BACKUP_FOLDER    = stringPreferencesKey("auto_backup_folder")
@@ -682,6 +683,8 @@ class UserPreferencesRepository(private val context: Context) {
     // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
     val indianGenres: Flow<Boolean> = pref { it[Keys.INDIAN_GENRES] ?: false }
     suspend fun setIndianGenres(enabled: Boolean) { context.dataStore.edit { it[Keys.INDIAN_GENRES] = enabled } }
+    val toneTilt: Flow<Float> = pref { ToneTilt.normalise(it[Keys.TONE_TILT]) }
+    suspend fun setToneTilt(value: Float) { context.dataStore.edit { it[Keys.TONE_TILT] = ToneTilt.normalise(value) } }
     val gentleStart: Flow<Boolean> = pref { it[Keys.GENTLE_START] ?: false }
     suspend fun setGentleStart(enabled: Boolean) { context.dataStore.edit { it[Keys.GENTLE_START] = enabled } }
     val sleepFade: Flow<SleepFade> = pref { SleepFade.fromStorage(it[Keys.SLEEP_FADE]) }

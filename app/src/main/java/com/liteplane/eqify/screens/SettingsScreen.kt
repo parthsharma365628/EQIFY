@@ -1,6 +1,8 @@
 package com.liteplane.eqify
 
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import android.content.ComponentName
@@ -88,6 +90,7 @@ fun SettingsScreen(
     val listeningDose by vm.listeningDose.collectAsState(initial = emptyMap())
     var showSafeListeningInfo by remember { mutableStateOf(false) }
     val indianGenres by vm.indianGenres.collectAsState(initial = false)
+    val toneTilt by vm.toneTilt.collectAsState(initial = 0f)
     val gentleStart by vm.gentleStart.collectAsState(initial = false)
     var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
@@ -417,6 +420,8 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, bottom = EqSpacing.s)
                 )
+                RowDivider()
+                ToneTiltRow(toneTilt, vm::setToneTilt)
                 RowDivider()
                 // Stereo balance (FEATURES_BATCH4_PLAN.md S2): needs the Balanced processor.
                 BalanceRow(balance = balance, available = limiterStatus.enabled,
@@ -835,6 +840,28 @@ private fun SafeListeningInfoSheet(onReset: () -> Unit, onDismiss: () -> Unit) {
         Text("Your listening allowance stays on this phone and isn't included in backups.",
             style = MaterialTheme.typography.bodySmall, color = c.textFaint)
         TextAction("Reset this week's count", onReset, destructive = true)
+    }
+}
+
+/** Overall tone (FEATURES_BATCH19_PLAN.md A). */
+@Composable
+private fun ToneTiltRow(value: Float, onChange: (Float) -> Unit) {
+    val c = EqifyTheme.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: value
+    Column(Modifier.fillMaxWidth().padding(start = 56.dp, end = EqSpacing.m, top = EqSpacing.s, bottom = EqSpacing.s)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Overall tone", style = MaterialTheme.typography.bodyLarge, color = c.textPrimary, modifier = Modifier.weight(1f))
+            Text(ToneTilt.label(shown), style = MaterialTheme.typography.labelMedium, color = c.textMuted)
+        }
+        Text("Warmer or brighter for every preset and genre", style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        Slider(
+            value = shown, valueRange = -ToneTilt.MAX..ToneTilt.MAX, steps = (2 * ToneTilt.MAX).toInt() - 1,
+            onValueChange = { dragging = ToneTilt.normalise(it) },
+            onValueChangeFinished = { dragging?.let(onChange); dragging = null },
+            modifier = Modifier.semantics { contentDescription = "Overall tone"; stateDescription = ToneTilt.label(shown) }
+        )
+        if (value != 0f) TextAction("Back to neutral", { onChange(0f) })
     }
 }
 

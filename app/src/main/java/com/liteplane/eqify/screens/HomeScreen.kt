@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -190,7 +191,9 @@ fun HomeScreen(
             genreStrength = effective.genreStrength,
             onGenreStrengthChange = viewModel::setGenreStrength,
             strengthScope = deviceSound.label.takeIf { effective.strengthFromDevice },
-            bassScope = deviceSound.label.takeIf { effective.bassFromDevice }
+            bassScope = deviceSound.label.takeIf { effective.bassFromDevice },
+            favorites = viewModel.favoritePresets.collectAsState().value,
+            onUsePreset = viewModel::usePreset
         )
 
         GenreMixRow(genreMix, onClick = { showMix = true })
@@ -436,7 +439,9 @@ private fun SoundCard(
     onGenreStrengthChange: (Float) -> Unit = {},
     /** Set when the value belongs to the connected device (FEATURES_NEXT_PLAN.md §4). */
     strengthScope: String? = null,
-    bassScope: String? = null
+    bassScope: String? = null,
+    favorites: List<String> = emptyList(),
+    onUsePreset: (String) -> Unit = {}
 ) {
     val c = EqifyTheme.colors
     Column(Modifier.fillMaxWidth()) {
@@ -452,6 +457,22 @@ private fun SoundCard(
             onCheckedChange = onToggleEq,
             icon = EqIcons.Equalizer
         )
+        // Only for people who star presets, so Home stays simple for everyone else.
+        if (favorites.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 56.dp, end = EqSpacing.l, bottom = EqSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(EqSpacing.s)
+            ) {
+                favorites.forEach { name ->
+                    val inUse = eqEnabled && name == activePreset
+                    PillChip(name, selected = inUse, onClick = { onUsePreset(name) },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (inUse) "$name, in use" else "Use the $name preset"
+                        })
+                }
+            }
+        }
         HorizontalDivider(color = c.outline, modifier = Modifier.padding(start = 56.dp))
 
         val status = headphoneStatus(correctionStatus, headphoneName)

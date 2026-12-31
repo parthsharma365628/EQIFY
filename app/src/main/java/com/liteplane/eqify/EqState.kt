@@ -111,11 +111,18 @@ object EqState {
     val appliedBassBoost = _appliedBassBoost.asStateFlow()
     private val _appliedLoudness = MutableStateFlow(LoudnessCompensation.ZERO)
     val appliedLoudness = _appliedLoudness.asStateFlow()
+    private val _toneTilt = MutableStateFlow(0f)
+    val toneTilt = _toneTilt.asStateFlow()
+    /** Loudness compensation plus overall tone: the layer both EQ paths add after bass. */
+    private val _extraLayer = MutableStateFlow(LoudnessCompensation.ZERO)
+    val extraLayer = _extraLayer.asStateFlow()
     private fun recomputeVolumeFeatures() {
         val f = frozenFraction ?: _mediaVolumeFraction.value
         _appliedBassBoost.value = VolumeBass.apply(_bassBoostLevel.value, f, volumeAwareBass)
         _appliedLoudness.value = LoudnessCompensation.curve(f, loudnessCompensation)
+        _extraLayer.value = _appliedLoudness.value.zip(ToneTilt.curve(_toneTilt.value)) { a, b -> a + b }
     }
+    fun setToneTilt(value: Float) { _toneTilt.value = value; recomputeVolumeFeatures() }
     fun setMediaVolumeFraction(fraction: Float) { _mediaVolumeFraction.value = fraction; recomputeVolumeFeatures() }
     fun setVolumeAwareBass(enabled: Boolean)    { volumeAwareBass = enabled; recomputeVolumeFeatures() }
     fun setLoudnessCompensation(enabled: Boolean) { loudnessCompensation = enabled; recomputeVolumeFeatures() }

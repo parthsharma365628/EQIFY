@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.9.0)
+# Device test checklist (0.5.1 to 0.10.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -99,6 +99,12 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Do the four curves sound right? Say what's too much or too little.
 - [ ] Settings → Sound → Gentle start on. Set the volume high, disconnect and reconnect your headphones: it drops to about 50%.
 - [ ] Sleep timer: start one, then tap Add 10 min. The time goes up. Try a 2-minute fade.
+
+## 20. Overall tone, favourites on Home, mix (0.10.0)
+- [ ] Settings → Sound → Overall tone: Brighter 5 sounds brighter and Warmer 5 warmer, without crackling. The EQ sliders don't move.
+- [ ] Set it back to neutral. The sound is the same as before.
+- [ ] Star two presets. They appear on Home, and tapping one changes the sound.
+- [ ] EQ screen menu → Compare presets → pick one → Mix → Use the mix. The sliders show the halfway sound. Save it.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)
