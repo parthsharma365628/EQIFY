@@ -99,6 +99,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         putExtra(EqProcessingService.EXTRA_MINUTES, minutes)
     }
 
+    fun extendSleepTimer() = sendToService { action = EqProcessingService.ACTION_SLEEP_EXTEND }
+    val sleepFade = repository.sleepFade
+    fun setSleepFade(fade: SleepFade) { viewModelScope.launch { repository.setSleepFade(fade) } }
+
     fun cancelSleepTimer() = sendToService { action = EqProcessingService.ACTION_SLEEP_CANCEL }
 }
 

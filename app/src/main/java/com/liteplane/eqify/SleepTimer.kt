@@ -8,8 +8,15 @@ import kotlinx.coroutines.flow.asStateFlow
  * what the UI, notification and widget show. Not persisted: a reboot or process
  * death ends it.
  */
+/** How slowly the music fades (FEATURES_BATCH18_PLAN.md C). */
+enum class SleepFade(val ms: Long, val label: String) {
+    SHORT(30_000L, "30 sec"), MEDIUM(2 * 60_000L, "2 min"), LONG(5 * 60_000L, "5 min");
+    companion object { fun fromStorage(value: String?) = entries.firstOrNull { it.name == value } ?: SHORT }
+}
+
 object SleepTimer {
-    const val FADE_MS = 30_000L
+    const val EXTEND_MINUTES = 10
+    private const val MAX_MINUTES = 240
     /** Quick fade when stopping at the end of a track. */
     const val SHORT_FADE_MS = 3_000L
     const val END_OF_TRACK = -1
@@ -45,7 +52,14 @@ object SleepTimer {
     }
 
     /** Valid request: one of [CHOICES], [END_OF_TRACK], or 0 to cancel. */
-    fun isValidRequest(minutes: Int): Boolean = minutes == 0 || minutes == END_OF_TRACK || minutes in 1..240
+    fun isValidRequest(minutes: Int): Boolean = minutes == 0 || minutes == END_OF_TRACK || minutes in 1..MAX_MINUTES
+
+    /** The new end after "Add 10 min", or null when it isn't counting down or is at the 4-hour limit. */
+    fun extended(state: State, nowElapsed: Long): Long? {
+        val ends = (state as? State.Counting)?.endsAtElapsed ?: return null
+        val next = minOf(maxOf(ends, nowElapsed) + EXTEND_MINUTES * 60_000L, nowElapsed + MAX_MINUTES * 60_000L)
+        return next.takeIf { it > ends }
+    }
 
     /**
      * Volume steps for a fade from [startIndex] to 0 over [durationMs]: one entry per

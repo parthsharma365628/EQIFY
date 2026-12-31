@@ -35,8 +35,9 @@ class GenreCoordinator(
             val options = combine(
                 preferences.autoGenreDetection,
                 preferences.lastFmApiKey,
-                NowPlayingState.mediaListenerEnabled
-            ) { auto, key, listener -> LookupOptions(auto, key, listener) }
+                NowPlayingState.mediaListenerEnabled,
+                preferences.indianGenres
+            ) { auto, key, listener, indian -> LookupOptions(auto, key, listener, indian) }
             combine(NowPlayingState.observation, options, revision, pendingMutation) { observation, config, version, pending ->
                 Lookup(observation, config, version, pending)
             }
@@ -129,9 +130,9 @@ class GenreCoordinator(
             learned != null -> GenreUiState.Detected(learned, "Learned from your fixes", "High")
             else -> {
                 // Spoken audio is decided on the phone: no Last.fm or iTunes lookup for it.
-                val keyword = LocalGenreDetector.match(obs.title, ArtistLearning.clean(obs.artist))
+                val keyword = LocalGenreDetector.match(obs.title, ArtistLearning.clean(obs.artist), lookup.options.indian)
                 SpokenAudio.classify(obs.facts, keyword)?.let { GenreUiState.Detected("Podcast", it.label, it.confidence) }
-                    ?: resolve(obs.title, obs.artist, lookup.options.lastFmKey, ::publish)
+                    ?: resolve(obs.title, obs.artist, lookup.options.lastFmKey, lookup.options.indian, ::publish)
             }
         }
         if (!current()) return
@@ -152,11 +153,11 @@ class GenreCoordinator(
     }
 
     private suspend fun resolve(
-        track: String, artist: String, lastFmApiKey: String,
+        track: String, artist: String, lastFmApiKey: String, indian: Boolean,
         publish: (GenreUiState.Detected) -> Unit
     ): GenreUiState.Detected {
         val cleanArtist = ArtistLearning.clean(artist)
-        val localMatch = LocalGenreDetector.match(track, cleanArtist)
+        val localMatch = LocalGenreDetector.match(track, cleanArtist, indian)
         val local = GenreUiState.Detected(localMatch ?: LocalGenreDetector.DEFAULT_GENRE, "Offline", "Low", true)
         // Show an instant guess only when a keyword actually matched. A bare default
         // would flash "Pop" before every real answer; it stays the last-resort result.
@@ -167,7 +168,7 @@ class GenreCoordinator(
                     method = "artist.getinfo", artist = cleanArtist,
                     apiKey = lastFmApiKey.trim(), format = "json", autocorrect = 1
                 )
-                val genre = EqProfileManager.supportedProfileForGenres(result.artist?.tags?.tag.orEmpty().map { it.name })
+                val genre = EqProfileManager.supportedProfileForGenres(result.artist?.tags?.tag.orEmpty().map { it.name }, indian)
                 if (genre != null) return GenreUiState.Detected(genre, "Last.fm", "High")
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Continue with iTunes. */ }
@@ -176,7 +177,7 @@ class GenreCoordinator(
             val response = ItunesClient.apiService.searchSongs(
                 term = listOf(track.trim(), cleanArtist).filter { it.isNotBlank() }.joinToString(" ")
             )
-            val genre = EqProfileManager.selectItunesGenre(response.results, track, cleanArtist)
+            val genre = EqProfileManager.selectItunesGenre(response.results, track, cleanArtist, indian)
             if (genre != null) return GenreUiState.Detected(genre, "iTunes", "Medium")
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { /* Keep local result and try backend. */ }
@@ -196,7 +197,7 @@ class GenreCoordinator(
     }
 }
 
-private data class LookupOptions(val auto: Boolean, val lastFmKey: String, val listener: Boolean)
+private data class LookupOptions(val auto: Boolean, val lastFmKey: String, val listener: Boolean, val indian: Boolean)
 private data class Lookup(
     val observation: NowPlayingState.TrackObservation?,
     val options: LookupOptions,

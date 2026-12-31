@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.8.0)
+# Device test checklist (0.5.1 to 0.9.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -93,6 +93,12 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] "Keep" puts the old sound back. "Use" switches to the other preset.
 - [ ] Settings → Safe listening → Listening by day shows today's listening on headphones.
 - [ ] Settings → Automatic backup: choose a folder. A file named EQify-auto-backup appears there.
+
+## 19. Indian genres, gentle start, sleep timer (0.9.0)
+- [ ] Settings → Detection → Indian music genres on. Play a Bollywood, a Punjabi and a Tamil or Telugu song: Home names a matching genre and the EQ changes.
+- [ ] Do the four curves sound right? Say what's too much or too little.
+- [ ] Settings → Sound → Gentle start on. Set the volume high, disconnect and reconnect your headphones: it drops to about 50%.
+- [ ] Sleep timer: start one, then tap Add 10 min. The time goes up. Try a 2-minute fade.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)

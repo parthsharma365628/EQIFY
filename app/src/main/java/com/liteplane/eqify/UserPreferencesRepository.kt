@@ -130,6 +130,9 @@ class UserPreferencesRepository(private val context: Context) {
         val SAFE_LISTENING_ALERTED = intPreferencesKey("safe_listening_alerted")
         val DEVICE_VOLUME_MEMORY  = booleanPreferencesKey("device_volume_memory")
         val DEVICE_VOLUMES        = stringPreferencesKey("device_volumes")
+        val INDIAN_GENRES         = booleanPreferencesKey("indian_genres")
+        val GENTLE_START          = booleanPreferencesKey("gentle_start")
+        val SLEEP_FADE            = stringPreferencesKey("sleep_fade")
         // Folder access belongs to this phone, so these are never in a backup.
         val AUTO_BACKUP_FOLDER    = stringPreferencesKey("auto_backup_folder")
         val AUTO_BACKUP_LAST      = longPreferencesKey("auto_backup_last")
@@ -519,7 +522,9 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun migrateLegacyCustomPresets() {
+    /** Renames the user's presets whose name is now a built-in. Returns the (old, new) names that changed. */
+    suspend fun migrateLegacyCustomPresets(): List<Pair<String, String>> {
+        var renamed = emptyList<Pair<String, String>>()
         context.dataStore.edit { prefs ->
             val rawNames = prefs[Keys.CUSTOM_PRESET_NAMES] ?: return@edit
             val originalNames = CustomPresetNameCodec.decode(rawNames)
@@ -528,6 +533,7 @@ class UserPreferencesRepository(private val context: Context) {
                 EqProfileManager.defaultProfiles.keys
             )
             val migratedNames = migrations.map { it.second }
+            renamed = migrations.filter { it.first != it.second }
 
             migrations.forEach { (original, migrated) ->
                 if (original == migrated) return@forEach
@@ -544,7 +550,22 @@ class UserPreferencesRepository(private val context: Context) {
 
             val encoded = CustomPresetNameCodec.encode(migratedNames)
             if (encoded != rawNames) prefs[Keys.CUSTOM_PRESET_NAMES] = encoded
+            // Everything that pointed at the preset follows it, instead of the new built-in.
+            renamed.forEach { (old, new) ->
+                prefs[Keys.FAVORITE_PRESETS]?.let {
+                    prefs[Keys.FAVORITE_PRESETS] = CustomPresetNameCodec.encode(
+                        PresetFavorites.rename(CustomPresetNameCodec.decode(it), old, new))
+                }
+                prefs[Keys.DEVICE_PROFILES]?.let {
+                    prefs[Keys.DEVICE_PROFILES] = DeviceProfiles.encode(
+                        DeviceProfiles.renamePreset(DeviceProfiles.decode(it), old, new))
+                }
+                prefs[Keys.APP_PRESETS]?.let {
+                    prefs[Keys.APP_PRESETS] = AppSound.encode(AppSound.renamePreset(AppSound.decode(it), old, new))
+                }
+            }
         }
+        return renamed
     }
 
     // ── Custom preset names list ──────────────────────────────────────
@@ -657,6 +678,14 @@ class UserPreferencesRepository(private val context: Context) {
 
 
     // ── Backup and restore (FEATURES_BATCH2_PLAN.md §3) ───────────────
+
+    // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
+    val indianGenres: Flow<Boolean> = pref { it[Keys.INDIAN_GENRES] ?: false }
+    suspend fun setIndianGenres(enabled: Boolean) { context.dataStore.edit { it[Keys.INDIAN_GENRES] = enabled } }
+    val gentleStart: Flow<Boolean> = pref { it[Keys.GENTLE_START] ?: false }
+    suspend fun setGentleStart(enabled: Boolean) { context.dataStore.edit { it[Keys.GENTLE_START] = enabled } }
+    val sleepFade: Flow<SleepFade> = pref { SleepFade.fromStorage(it[Keys.SLEEP_FADE]) }
+    suspend fun setSleepFade(fade: SleepFade) { context.dataStore.edit { it[Keys.SLEEP_FADE] = fade.name } }
 
     val autoBackup: Flow<AutoBackupState> = pref {
         AutoBackupState(it[Keys.AUTO_BACKUP_FOLDER], it[Keys.AUTO_BACKUP_LAST] ?: 0L, it[Keys.AUTO_BACKUP_FAILED] ?: false)

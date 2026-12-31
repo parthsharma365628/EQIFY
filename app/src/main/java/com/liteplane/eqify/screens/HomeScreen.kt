@@ -100,6 +100,9 @@ fun HomeScreen(
             state = sleepState,
             endOfTrackAvailable = mediaListenerEnabled,
             onStart = { viewModel.startSleepTimer(it); showSleep = false },
+            onExtend = viewModel::extendSleepTimer,
+            fade = viewModel.sleepFade.collectAsState(initial = SleepFade.SHORT).value,
+            onFade = viewModel::setSleepFade,
             onCancel = viewModel::cancelSleepTimer,
             onDismiss = { showSleep = false }
         )

@@ -175,6 +175,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun currentBackupData() = getApplication<EqifyApplication>().currentBackupData()
 
+    // ── Batch 18 (FEATURES_BATCH18_PLAN.md) ───────────────────────────
+    val indianGenres = repository.indianGenres
+    val gentleStart = repository.gentleStart
+    fun setIndianGenres(enabled: Boolean) { viewModelScope.launch { repository.setIndianGenres(enabled) } }
+    fun setGentleStart(enabled: Boolean) { viewModelScope.launch { repository.setGentleStart(enabled) } }
+
     val autoBackup = repository.autoBackup
     fun turnOnAutoBackup(folder: android.net.Uri) {
         viewModelScope.launch { AutoBackup.turnOn(getApplication(), folder) }

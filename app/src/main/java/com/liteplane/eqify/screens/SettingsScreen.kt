@@ -87,6 +87,8 @@ fun SettingsScreen(
     val safeListeningMode by vm.safeListeningMode.collectAsState(initial = SafeListening.Mode.ADULT)
     val listeningDose by vm.listeningDose.collectAsState(initial = emptyMap())
     var showSafeListeningInfo by remember { mutableStateOf(false) }
+    val indianGenres by vm.indianGenres.collectAsState(initial = false)
+    val gentleStart by vm.gentleStart.collectAsState(initial = false)
     var showListeningDays by remember { mutableStateOf(false) }
     val mediaListenerEnabled  by vm.mediaListenerEnabled.collectAsState(initial = true)
     val headphoneAutoDetect   by vm.headphoneAutoDetect.collectAsState(initial = true)
@@ -440,6 +442,14 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SwitchRow(
+                    title = "Gentle start",
+                    subtitle = "When headphones connect, volume above 50% is lowered to 50%",
+                    checked = gentleStart,
+                    onCheckedChange = vm::setGentleStart,
+                    icon = EqIcons.Headphones
+                )
+                RowDivider()
+                SwitchRow(
                     title = "Slider ticks",
                     subtitle = "A light tick per dB while dragging EQ sliders, stronger at 0 dB",
                     checked = haptics,
@@ -497,6 +507,14 @@ fun SettingsScreen(
                     checked = headphoneAutoDetect,
                     onCheckedChange = { vm.setHeadphoneAutoDetect(it) },
                     icon = EqIcons.Bluetooth
+                )
+                RowDivider()
+                SwitchRow(
+                    title = "Indian music genres",
+                    subtitle = "Automatic EQ also uses Bollywood, Punjabi, South Indian and Indian Classical",
+                    checked = indianGenres,
+                    onCheckedChange = vm::setIndianGenres,
+                    icon = EqIcons.Music
                 )
                 RowDivider()
                 ValueRow(

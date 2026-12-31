@@ -76,7 +76,10 @@ class EqifyApplication : Application() {
     private fun restorePersistedState() {
         appScope.launch {
             val repo = repository
-            repo.migrateLegacyCustomPresets()
+            // Songs corrected to a renamed preset follow it too.
+            repo.migrateLegacyCustomPresets().forEach { (old, new) ->
+                runCatching { genreCoordinator.renamePreset(old, new) }
+            }
 
             val eqEnabled = repo.isEqEnabled.first()
             EqState.setEnabled(eqEnabled)
