@@ -995,7 +995,11 @@ fun EqScreen(vm: EqScreenViewModel = viewModel()) {
     val controls: @Composable ColumnScope.() -> Unit = {
         // Header: title, Save (only with unsaved changes), overflow menu
         Row(Modifier.fillMaxWidth().padding(top = EqSpacing.m), verticalAlignment = Alignment.CenterVertically) {
-            Text("Equalizer", style = MaterialTheme.typography.headlineSmall, color = c.textPrimary,
+            // Shrinks on small screens with large text instead of breaking the word.
+            androidx.compose.foundation.text.BasicText("Equalizer",
+                style = MaterialTheme.typography.headlineSmall.copy(color = c.textPrimary), maxLines = 1,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                    minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.headlineSmall.fontSize),
                 modifier = Modifier.weight(1f))
             if (canUndo) TextAction("Undo", onClick = { vm.undo() })
             if (hasUnsavedChanges) TonalButton("Save", onClick = { vm.saveToCurrentPreset() }, icon = EqIcons.Save)

@@ -105,7 +105,7 @@ internal fun ChangesSheet(entries: List<ChangeLog.Entry>, onDismiss: () -> Unit)
         entries.forEach { e ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EqSpacing.m)) {
                 Text(format.format(java.util.Date(e.atMillis)), style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = c.textMuted, modifier = Modifier.width(64.dp))
+                    color = c.textMuted, maxLines = 1, modifier = Modifier.widthIn(min = 64.dp))
                 Text(e.text, style = MaterialTheme.typography.bodyMedium, color = c.textPrimary, modifier = Modifier.weight(1f))
             }
         }

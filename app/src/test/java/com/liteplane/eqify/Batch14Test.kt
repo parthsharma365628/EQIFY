@@ -37,6 +37,8 @@ class Batch14Test {
         val levels = HearingCheck.NORMAL_DB.mapIndexed { b, n -> n - 60f + if (b >= 5) 20f else 0f }
         assertEquals(listOf(0f, 0f, 0f, 0f, 0f, 6f, 6f, 6f), HearingCheck.gains(levels))
         assertEquals("Lifts the highs a little.", HearingCheck.summary(HearingCheck.gains(levels)))
+        assertEquals("Lifts the mids and highs and softens the lows a little.",
+            HearingCheck.summary(listOf(-3f, -3f, -2.5f, 6f, 0f, 3.5f, 0f, -3f)))
         assertEquals("Your hearing is even. No correction needed.", HearingCheck.summary(flat))
     }
 

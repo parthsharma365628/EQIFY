@@ -38,9 +38,11 @@ object HearingCheck {
     }
 
     fun summary(gains: List<Float>): String {
+        // Each area is named once, by its biggest change.
+        val changes = listOf("lows" to 0..1, "mids" to 2..4, "highs" to 5..7)
+            .map { (name, bands) -> name to bands.map { gains.getOrElse(it) { 0f } }.maxBy { abs(it) } }
         fun areas(match: (Float) -> Boolean): String {
-            val names = listOf("lows" to 0..1, "mids" to 2..4, "highs" to 5..7)
-                .filter { (_, bands) -> bands.any { match(gains.getOrElse(it) { 0f }) } }.map { it.first }
+            val names = changes.filter { match(it.second) }.map { it.first }
             return if (names.size < 3) names.joinToString(" and ") else "lows, mids and highs"
         }
         val lifted = areas { it > 0f }

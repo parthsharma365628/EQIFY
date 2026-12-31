@@ -2,7 +2,11 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.6.0-beta** (versionCode 16).
+Last updated: 2026-12-31, **0.6.1-beta** (versionCode 17).
+
+0.6.1 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
+screens and service, thousands of random taps, no crash. It has no sound, so nothing
+below counts as device-validated because of it. Dialogs with a text field couldn't be tested there.
 
 Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v2.md`.
 

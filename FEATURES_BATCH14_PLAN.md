@@ -105,3 +105,5 @@ are **off until the user turns them on**, and neither changes the effect chain f
 | 2026-12-31 | Planner | The check closes when the app goes to the background. | The tone would keep looping and the EQ stay bypassed. |
 | 2026-12-31 | Planner | After the 1 kHz tone, the check asks for a higher or lower volume if the other tones wouldn't fit the range. A tone not heard at its loudest level is never cut. | At a low volume the 60 Hz tone can't be reached, which would have turned bass down by mistake. |
 | 2026-12-31 | Planner | Turning night mode on again clears "Not supported" and tries once more. | One temporary failure shouldn't last until the app restarts. |
+| 2026-12-31 | Planner | 0.6.1: the hearing result names each area once, by its biggest change. | It could say it lifts and softens the same area. |
+| 2026-12-31 | Planner | 0.6.1: fixes to older screens found in the same check: one tick only in a device's Sound choices, and no broken words with large text on a small screen. | Found by clicking through a simulated Android. |

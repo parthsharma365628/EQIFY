@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.6.0)
+# Device test checklist (0.5.1 to 0.6.1)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
