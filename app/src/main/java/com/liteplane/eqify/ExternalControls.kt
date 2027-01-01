@@ -32,6 +32,12 @@ class ShortcutActivity : Activity() {
                 action = EqProcessingService.ACTION_SLEEP_START
                 putExtra(EqProcessingService.EXTRA_MINUTES, 30)
             }
+            ACTION_PRESET -> intent.getStringExtra(EqProcessingService.EXTRA_NAME)?.let { name ->
+                Intent(this, EqProcessingService::class.java).apply {
+                    action = EqProcessingService.ACTION_SET_PRESET
+                    putExtra(EqProcessingService.EXTRA_NAME, name)
+                }
+            }
             else -> null
         }
         if (command != null) {
@@ -45,6 +51,7 @@ class ShortcutActivity : Activity() {
         const val ACTION_TOGGLE = "com.liteplane.eqify.shortcut.TOGGLE"
         const val ACTION_BASS = "com.liteplane.eqify.shortcut.BASS"
         const val ACTION_SLEEP_30 = "com.liteplane.eqify.shortcut.SLEEP_30"
+        const val ACTION_PRESET = "com.liteplane.eqify.shortcut.PRESET"
     }
 }
 
@@ -91,6 +98,7 @@ class AutomationReceiver : BroadcastReceiver() {
                     action = EqProcessingService.ACTION_SET_PRESET
                     putExtra(EqProcessingService.EXTRA_NAME, command.name)
                 }
+                AutomationCommand.NextPreset -> action = EqProcessingService.ACTION_NEXT_PRESET
                 is AutomationCommand.SetAutoGenre -> {
                     action = EqProcessingService.ACTION_SET_AUTO_GENRE
                     putExtra(EqProcessingService.EXTRA_ENABLED, command.enabled)
@@ -115,6 +123,11 @@ class AutomationReceiver : BroadcastReceiver() {
             is AutomationCommand.SetPreset -> {
                 val names = repo.customPresetNames.first() + EqProfileManager.defaultProfiles.keys
                 names.firstOrNull { it.equals(command.name, ignoreCase = true) }?.let { repo.setLastPreset(it) }
+            }
+            AutomationCommand.NextPreset -> {
+                val names = EqProfileManager.defaultProfiles.keys + repo.customPresetNames.first()
+                PresetWidgetLogic.next(repo.favoritePresets.first(), names, repo.lastPreset.first())
+                    ?.let { repo.setLastPreset(it) }
             }
             is AutomationCommand.Sleep -> Log.i(TAG, "Sleep timer needs EQify running; ignored")
         }

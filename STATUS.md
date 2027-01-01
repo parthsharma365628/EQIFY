@@ -2,7 +2,7 @@
 
 The one place that says what's built and what's been checked on a device. Update it
 with every release: `CLAUDE.md` asks for this after each implementation.
-Last updated: 2026-12-31, **0.14.0-beta** (versionCode 29).
+Last updated: 2027-01-01, **0.15.0-beta** (versionCode 30). The 0.15.0 rows are unit-tested only.
 
 0.14.0 was clicked through in a simulated Android (Robolectric, versions 8 to 15): the real
 screens and service, thousands of random taps, no crash. The widgets, tiles, automation commands,
@@ -24,6 +24,10 @@ Design detail is in the feature plans; product goals are in `EQify_Android_PRD_v
 
 | Feature | Version | Status | Notes |
 |---|---|---|---|
+| Next favourite for Tasker | 0.15.0 | Built | `NEXT_PRESET`, behind "Allow other apps". **Not device-tested.** |
+| Favourites on the app icon | 0.15.0 | Built | The first two favourites, on long-press (`PresetShortcutPublisher`). **Not device-tested.** |
+| Search presets | 0.15.0 | Built | In the preset list, by name or description. **Not device-tested.** |
+| Any sleep timer length | 0.15.0 | Built | Sleep timer → Another length: 5 to 180 minutes. **Not device-tested.** |
 | Presets tile | 0.14.0 | Built | Quick Settings tile: tap for the next favourite (`PresetTileService`). **Unit-tested and run in a simulator; not device-tested.** |
 | Duplicate a preset | 0.14.0 | Built | In every preset's three-dot menu. **Run in a simulator; not device-tested.** |
 | Emulator fixes | 0.13.1 | Built | Save after renaming, backup messages on screen, honest merge message, widget previews. **Unit-tested and run in a simulator; not device-tested.** |

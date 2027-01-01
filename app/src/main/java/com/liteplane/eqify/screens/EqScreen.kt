@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -1632,10 +1633,25 @@ fun PresetPickerDialog(
             TonalButton("New preset", onNewProfile, icon = EqIcons.Add)
         }
     ) {
-        val builtIn = allPresets.filter { candidate -> customPresets.none { it.equals(candidate, ignoreCase = true) } }
-        val favs = PresetFavorites.present(favorites, customPresets + builtIn)
+        val allBuiltIn = allPresets.filter { candidate -> customPresets.none { it.equals(candidate, ignoreCase = true) } }
+        val favs = PresetFavorites.present(favorites, customPresets + allBuiltIn)
         fun isFav(name: String) = favs.any { it.equals(name, true) }
-        if (favs.isNotEmpty()) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val searchable = customPresets.size + allBuiltIn.size >= PresetSearch.MIN_PRESETS
+        val searching = searchable && query.isNotBlank()
+        fun shown(name: String) = !searching || PresetSearch.matches(query, name, describe(name))
+        val mine = customPresets.filter(::shown)
+        val builtIn = allBuiltIn.filter(::shown)
+        if (searchable) {
+            OutlinedTextField(query, onValueChange = { query = it.take(40) }, singleLine = true,
+                label = { Text("Search presets") }, modifier = Modifier.fillMaxWidth())
+        }
+        if (searching && mine.isEmpty() && builtIn.isEmpty()) {
+            Text("No preset matches \"${query.trim()}\".", style = MaterialTheme.typography.bodyMedium,
+                color = EqifyTheme.colors.textMuted)
+        }
+        // While searching, each match is listed once, so favourites aren't repeated above.
+        if (favs.isNotEmpty() && !searching) {
             SectionHeader("Favourites")
             EqCard(contentPadding = PaddingValues(0.dp)) {
                 favs.forEachIndexed { i, name ->
@@ -1647,10 +1663,10 @@ fun PresetPickerDialog(
                 }
             }
         }
-        if (customPresets.isNotEmpty()) {
+        if (mine.isNotEmpty()) {
             SectionHeader("My presets")
             EqCard(contentPadding = PaddingValues(0.dp)) {
-                customPresets.forEachIndexed { i, name ->
+                mine.forEachIndexed { i, name ->
                     if (i > 0) HorizontalDivider(color = EqifyTheme.colors.outline)
                     PresetRow(name, name == activePreset, isCustom = true, onSelect = { onSelect(name) },
                         onDelete = { onDelete(name) }, onRename = { onRename(name) }, onShare = { onShare(name) }, onDuplicate = { onDuplicate(name) },
@@ -1659,8 +1675,8 @@ fun PresetPickerDialog(
                 }
             }
         }
-        SectionHeader("Built-in")
-        EqCard(contentPadding = PaddingValues(0.dp)) {
+        if (builtIn.isNotEmpty()) SectionHeader("Built-in")
+        if (builtIn.isNotEmpty()) EqCard(contentPadding = PaddingValues(0.dp)) {
             builtIn.forEachIndexed { i, name ->
                 if (i > 0) HorizontalDivider(color = EqifyTheme.colors.outline)
                 val isCustomised = name in customised

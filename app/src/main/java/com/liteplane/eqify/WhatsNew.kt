@@ -8,6 +8,9 @@ object WhatsNew {
     data class Item(val versionCode: Int, val title: String, val detail: String)
 
     val ITEMS = listOf(
+        Item(30, "Favourites on the app icon", "Long-press EQify's icon"),
+        Item(30, "Search your presets", "EQ screen, preset list"),
+        Item(30, "Any sleep timer length", "Sleep timer, Another length"),
         Item(29, "Presets tile", "Quick Settings: tap for your next favourite preset"),
         Item(29, "Duplicate a preset", "EQ screen, preset list, the three dots"),
         Item(27, "Turn sound extras off", "Settings, Sound, What's changing your sound: one tap, with Undo"),

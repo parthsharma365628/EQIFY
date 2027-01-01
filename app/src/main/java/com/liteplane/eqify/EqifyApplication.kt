@@ -34,6 +34,7 @@ class EqifyApplication : Application() {
         appScope.launch { UpdateChecker.restore(repository) }
         checkForUpdatesIfDue()
         backUpIfDue()
+        appScope.launch { PresetShortcutPublisher.run(this@EqifyApplication, repository) }
     }
 
     /** Called at start and whenever the app returns to the foreground; throttled to once a day. */

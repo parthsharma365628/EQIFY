@@ -88,6 +88,7 @@ sealed interface AutomationCommand {
     data class SetPreset(val name: String) : AutomationCommand
     data class SetAutoGenre(val enabled: Boolean) : AutomationCommand
     data class Sleep(val minutes: Int) : AutomationCommand
+    data object NextPreset : AutomationCommand
 
     companion object {
         const val PREFIX = "com.liteplane.eqify.action."
@@ -96,7 +97,8 @@ sealed interface AutomationCommand {
         const val SET_PRESET = PREFIX + "SET_PRESET"
         const val SET_AUTO_GENRE = PREFIX + "SET_AUTO_GENRE"
         const val SLEEP_TIMER = PREFIX + "SLEEP_TIMER"
-        val ACTIONS = listOf(SET_EQ, SET_BASS, SET_PRESET, SET_AUTO_GENRE, SLEEP_TIMER)
+        const val NEXT_PRESET = PREFIX + "NEXT_PRESET"
+        val ACTIONS = listOf(SET_EQ, SET_BASS, SET_PRESET, SET_AUTO_GENRE, SLEEP_TIMER, NEXT_PRESET)
 
         const val EXTRA_ENABLED = "enabled"
         const val EXTRA_LEVEL = "level"
@@ -108,6 +110,7 @@ sealed interface AutomationCommand {
          * String are accepted; numbers may arrive as strings from Tasker).
          */
         fun parse(action: String?, extras: Map<String, Any?>): AutomationCommand? = when (action) {
+            NEXT_PRESET -> NextPreset
             SET_EQ -> bool(extras[EXTRA_ENABLED])?.let(::SetEq)
             SET_AUTO_GENRE -> bool(extras[EXTRA_ENABLED])?.let(::SetAutoGenre)
             SET_BASS -> number(extras[EXTRA_LEVEL])?.toFloat()

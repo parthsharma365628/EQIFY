@@ -133,6 +133,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="com.liteplane.eqify.action.SET_EQ" />
+                <action android:name="com.liteplane.eqify.action.NEXT_PRESET" />
                 <action android:name="com.liteplane.eqify.action.SET_BASS" />
                 <action android:name="com.liteplane.eqify.action.SET_PRESET" />
                 <action android:name="com.liteplane.eqify.action.SET_AUTO_GENRE" />
