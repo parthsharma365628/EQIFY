@@ -50,6 +50,7 @@ class EqProcessingService : Service() {
         const val ACTION_SET_BASS = "com.liteplane.eqify.ACTION_SET_BASS"
         const val ACTION_SET_PRESET = "com.liteplane.eqify.ACTION_SET_PRESET"
         const val ACTION_SET_AUTO_GENRE = "com.liteplane.eqify.ACTION_SET_AUTO_GENRE"
+        const val ACTION_NEXT_PRESET = "com.liteplane.eqify.ACTION_NEXT_PRESET"
         const val ACTION_SLEEP_START = "com.liteplane.eqify.ACTION_SLEEP_START"
         const val ACTION_SLEEP_EXTEND = "com.liteplane.eqify.ACTION_SLEEP_EXTEND"
         const val ACTION_SLEEP_CANCEL = "com.liteplane.eqify.ACTION_SLEEP_CANCEL"
@@ -173,6 +174,7 @@ class EqProcessingService : Service() {
                 if (level.isFinite() && level in 0f..12f) DeviceSoundCoordinator.setBass(level)
             }
             ACTION_SET_PRESET -> intent.getStringExtra(EXTRA_NAME)?.let { name -> serviceScope.launch { applyPresetByName(name) } }
+            ACTION_NEXT_PRESET -> serviceScope.launch { applyNextFavourite() }
             ACTION_SET_AUTO_GENRE -> serviceScope.launch {
                 val enabled = intent.getBooleanExtra(EXTRA_ENABLED, true)
                 (application as EqifyApplication).repository.setAutoGenreDetection(enabled)
@@ -518,6 +520,14 @@ class EqProcessingService : Service() {
             ?: return
         EqState.applyManualPreset(resolved, gains)
         repository.setLastPreset(resolved)
+    }
+
+    /** The favourite after the one in use. Nothing happens without favourites. */
+    private suspend fun applyNextFavourite() {
+        val repository = (application as EqifyApplication).repository
+        val names = EqProfileManager.defaultProfiles.keys + repository.customPresetNames.first()
+        PresetWidgetLogic.next(repository.favoritePresets.first(), names, EqState.activePresetName.value)
+            ?.let { applyPresetByName(it) }
     }
 
     // ── Sleep timer (FEATURES_BATCH3_PLAN.md §C) ──────────────────────

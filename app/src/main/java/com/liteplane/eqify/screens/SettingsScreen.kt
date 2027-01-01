@@ -1008,7 +1008,7 @@ private fun AutomationHelpSheet(onDismiss: () -> Unit) {
     val c = EqifyTheme.colors
     EqSheet(
         title = "Automation",
-        subtitle = "Long-press EQify's icon for Pause or resume, Change bass and Sleep in 30 min.",
+        subtitle = "Long-press EQify's icon for Pause or resume, Change bass, Sleep in 30 min and your first two favourites.",
         onDismiss = onDismiss
     ) {
         Text("In Tasker, use Send Intent with Target: Broadcast Receiver and one of these actions:",
@@ -1018,7 +1018,8 @@ private fun AutomationHelpSheet(onDismiss: () -> Unit) {
             "com.liteplane.eqify.action.SET_BASS" to "extra level: 0, 3, 6 or 9",
             "com.liteplane.eqify.action.SET_PRESET" to "extra name: a preset name",
             "com.liteplane.eqify.action.SET_AUTO_GENRE" to "extra enabled: true or false",
-            "com.liteplane.eqify.action.SLEEP_TIMER" to "extra minutes: 1–240, or 0 to cancel"
+            "com.liteplane.eqify.action.SLEEP_TIMER" to "extra minutes: 1–240, or 0 to cancel",
+            "com.liteplane.eqify.action.NEXT_PRESET" to "no extra: your next favourite preset"
         ).forEach { (action, extra) ->
             Column {
                 Text(action, style = MaterialTheme.typography.bodySmall.tabular(), color = c.textPrimary)

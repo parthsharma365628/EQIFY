@@ -6,6 +6,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Slider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.liteplane.eqify.ui.components.*
@@ -50,6 +54,17 @@ internal fun SleepTimerSheet(
                 SettingRow(title = "$minutes minutes", icon = EqIcons.Bedtime, onClick = { onStart(minutes) })
                 HorizontalDivider(color = c.outline, modifier = Modifier.padding(start = 56.dp))
             }
+            var other by rememberSaveable { mutableStateOf(false) }
+            var length by rememberSaveable { mutableIntStateOf(SleepLength.DEFAULT) }
+            SettingRow(title = "Another length", subtitle = "${SleepLength.MIN} to ${SleepLength.MAX} minutes",
+                icon = EqIcons.Bedtime, onClick = { other = !other })
+            if (other) {
+                Slider(value = length.toFloat(), onValueChange = { length = SleepLength.snap(it) },
+                    valueRange = SleepLength.MIN.toFloat()..SleepLength.MAX.toFloat(),
+                    modifier = Modifier.semantics { contentDescription = "Sleep timer length, $length minutes" })
+                TonalButton("Start $length min timer", { onStart(length) }, modifier = Modifier.fillMaxWidth())
+            }
+            HorizontalDivider(color = c.outline, modifier = Modifier.padding(start = 56.dp))
             if (endOfTrackAvailable) {
                 SettingRow(title = "End of this track", subtitle = "Pauses when the next song starts",
                     icon = EqIcons.Music, onClick = { onStart(SleepTimer.END_OF_TRACK) })

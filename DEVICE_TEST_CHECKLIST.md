@@ -1,4 +1,4 @@
-# Device test checklist (0.5.1 to 0.14.0)
+# Device test checklist (0.5.1 to 0.15.0)
 
 These features are built and unit-tested but have never run on a phone.
 Test them in order on one phone with Bluetooth headphones, after installing the
@@ -131,6 +131,12 @@ Start the next feature batch only after this list is done (CLAUDE.md: device-tes
 - [ ] Star two presets. Add the EQ preset tile in Quick Settings. Each tap changes to the next one, and the sound changes.
 - [ ] EQ screen → preset list → three dots on Rock → Duplicate. "Rock (2)" appears under My presets and sounds the same as Rock.
 - [ ] Headphones → Compare with and without → Without, then go to your music app. The correction is back on.
+
+## 26. Favourites outside the app, search, sleep length (0.15.0)
+- [ ] Star two presets. Long-press EQify's icon: both are listed. Tap one: the sound changes.
+- [ ] With "Allow other apps" on, send `com.liteplane.eqify.action.NEXT_PRESET` from Tasker: the next favourite plays.
+- [ ] EQ screen → preset list: type "bass". Only matching presets are listed, and the keyboard doesn't hide them.
+- [ ] Sleep timer → Another length → pick 20 minutes → Start: the countdown says 20 minutes.
 
 ## Found
 (Write each problem: the step number, what you did, what happened. Paste this into a new planning chat.)
